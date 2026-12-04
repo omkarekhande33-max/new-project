@@ -1,0 +1,12 @@
+{
+  "include": [
+    "app",
+    "tests",
+    "run.py"
+  ],
+  "extraPaths": [
+    "."
+  ],
+  "pythonVersion": "3.12",
+  "typeCheckingMode": "basic"
+}

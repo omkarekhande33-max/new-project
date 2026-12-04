@@ -1,0 +1,491 @@
+{% extends "base.html" %}
+{% block title %}Admin Challenges &amp; Flags — COOKIES CTF{% endblock %}
+{% block content %}
+{% include "admin/_nav.html" %}
+<div id="ch-admin-notice" class="alert" style="display:none;"></div>
+<div id="provisioned-flags-box" class="alert alert-info" style="display:none;">
+  <strong>Provisioned Team Flags (copy now — stored as HMAC digests only):</strong>
+  <pre id="provisioned-flags-pre" class="mono mt-1" style="white-space:pre-wrap; margin-bottom:0;"></pre>
+</div>
+
+<div class="card mb-2">
+  <div class="flex-between">
+    <h2 class="card-title" style="margin:0;">Blueprint Category Coverage ({{ total_challenges }} / 45 Challenges)</h2>
+    <span class="muted" style="font-size:0.84rem;">Targets: Web 9, Crypto 7, Forensics 7, RE 6, Pwn 5, Network 3, OSINT 2, Misc 4, Stego 2</span>
+  </div>
+  <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
+    {% for item in category_coverage %}
+      <span class="badge {% if item.current >= item.target %}badge-sage{% else %}badge-cocoa{% endif %}">
+        {{ item.category }}: {{ item.current }} / {{ item.target }}
+      </span>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="grid grid-2" style="grid-template-columns: 1.35fr 1fr;">
+  <div class="card">
+    <h2 class="card-title">Challenge Catalog &amp; Publishing Workflow</h2>
+    <div class="table-wrap mt-1">
+      <table>
+        <thead>
+          <tr><th>Challenge</th><th>Wave</th><th>Points</th><th>Status</th><th>Solves / Files</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for c in challenges %}
+          <tr>
+            <td>
+              <strong>{{ c.title }}</strong><br>
+              <span class="mono muted">{{ c.slug }}</span> &bull; {{ c.category }} ({{ c.difficulty }})<br>
+              <span class="muted" style="font-size:0.8rem;">Author: {{ c.author_name or "—" }} &bull; v{{ c.version }}</span>
+            </td>
+            <td>{{ c.wave_name }}<br><span class="muted">Slot #{{ c.sort_order }}</span></td>
+            <td><strong>{{ c.points }}</strong></td>
+            <td>
+              <span class="badge {% if c.status == 'published' %}badge-sage{% elif c.status == 'approved' %}badge-purple{% elif c.status == 'in_review' %}badge-cocoa{% else %}badge-amber{% endif %}">
+                {{ c.status|upper }}
+              </span>
+            </td>
+            <td class="mono">{{ c.solve_count }} solves &bull; {{ c.file_count }} files</td>
+            <td>
+              <div style="display:flex; flex-direction:column; gap:0.35rem;">
+                <button class="btn btn-outline btn-sm" onclick="loadChallengeEditor({{ c.id }})">Edit / Files</button>
+                {% if c.status == 'draft' %}
+                  <button class="btn btn-primary btn-sm" onclick="setChallengeStatus({{ c.id }}, 'published')">Publish Now</button>
+                  <button class="btn btn-secondary btn-sm" onclick="setChallengeStatus({{ c.id }}, 'in_review')">Submit Review</button>
+                {% elif c.status == 'in_review' %}
+                  <button class="btn btn-primary btn-sm" onclick="setChallengeStatus({{ c.id }}, 'published')">Publish Now</button>
+                  <button class="btn btn-secondary btn-sm" onclick="setChallengeStatus({{ c.id }}, 'approved')">Approve</button>
+                {% elif c.status in ['approved', 'archived'] %}
+                  <button class="btn btn-primary btn-sm" onclick="setChallengeStatus({{ c.id }}, 'published')">Publish</button>
+                {% else %}
+                  <button class="btn btn-outline btn-sm" onclick="setChallengeStatus({{ c.id }}, 'archived')">Archive</button>
+                {% endif %}
+                <button type="button" class="btn btn-danger btn-sm" onclick="deleteChallenge({{ c.id }}, {{ c.solve_count }})">Delete</button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div style="display:flex; flex-direction:column; gap:1rem; align-self:start;">
+    <div class="card" id="edit-challenge-card" style="display:none;">
+      <div class="flex-between">
+        <h2 class="card-title" style="margin:0;">Edit Challenge <span id="ed-id-label" class="mono"></span></h2>
+        <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('edit-challenge-card').style.display='none'">Close</button>
+      </div>
+      <form id="edit-challenge-form" class="mt-2">
+        <input type="hidden" id="ed-id">
+        <div class="form-group">
+          <label class="form-label" for="ed-title">Title</label>
+          <input class="form-control" id="ed-title" required>
+        </div>
+        <div class="grid grid-3">
+          <div class="form-group">
+            <label class="form-label" for="ed-pts">Points</label>
+            <input class="form-control" id="ed-pts" type="number" min="10" max="5000" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ed-sort">Slot</label>
+            <input class="form-control" id="ed-sort" type="number" min="1" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ed-status">Status</label>
+            <select class="form-control" id="ed-status">
+              {% for st in ['draft','in_review','approved','published','archived'] %}
+              <option value="{{ st }}">{{ st }}</option>
+              {% endfor %}
+            </select>
+          </div>
+        </div>
+        <div class="grid grid-2">
+          <div class="form-group">
+            <label class="form-label" for="ed-author">Author</label>
+            <input class="form-control" id="ed-author">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ed-reviewer">Reviewer</label>
+            <input class="form-control" id="ed-reviewer">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ed-service">Service URL (optional)</label>
+          <input class="form-control mono" id="ed-service">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ed-stmt">Statement</label>
+          <textarea class="form-control" id="ed-stmt" rows="3" required></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Hints (up to 3, optional)</label>
+          {% for i in [1, 2, 3] %}
+          <div style="display:grid; grid-template-columns:1fr 120px; gap:0.5rem; margin-bottom:0.5rem; align-items:end;">
+            <div>
+              <label class="muted" for="ed-hint-{{ i }}-text" style="display:block; font-size:0.78rem; margin-bottom:0.2rem;">Hint {{ i }}</label>
+              <input class="form-control" id="ed-hint-{{ i }}-text" placeholder="Optional hint {{ i }} text">
+            </div>
+            <div>
+              <label class="muted" for="ed-hint-{{ i }}-cost" style="display:block; font-size:0.78rem; margin-bottom:0.2rem;">Points Reduced</label>
+              <input class="form-control" type="number" id="ed-hint-{{ i }}-cost" value="30" min="0" max="5000">
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ed-writeup">Official Write-up (Admin Only)</label>
+          <textarea class="form-control" id="ed-writeup" rows="2"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ed-reason">Audit Reason</label>
+          <input class="form-control" id="ed-reason" required value="Updated challenge metadata">
+        </div>
+        <button type="submit" class="btn btn-primary btn-sm">Save Changes</button>
+      </form>
+
+      <hr style="border:none; border-top:1px solid var(--border); margin:1rem 0;">
+      <h3 style="font-size:0.95rem;">Attach Private Challenge Artifact</h3>
+      <div id="ed-files-list" class="muted mb-2" style="font-size:0.84rem;"></div>
+      <form id="upload-artifact-form" style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+        <input type="file" id="ed-file-input" required>
+        <button type="submit" class="btn btn-secondary btn-sm">Upload Artifact</button>
+      </form>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title">Create New Challenge</h2>
+      <form id="create-challenge-form">
+        <div class="form-group">
+          <label class="form-label" for="ch-wave">Wave</label>
+          <select class="form-control" id="ch-wave" required>
+            {% for w in waves %}
+            <option value="{{ w.id }}">{{ w.name }} ({{ w.mode }})</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="grid grid-2">
+          <div class="form-group">
+            <label class="form-label" for="ch-slug">Slug (URL ID)</label>
+            <input class="form-control mono" id="ch-slug" required placeholder="e.g. biscuit-cipher" title="Lowercase letters (a-z), numbers (0-9), and hyphens (-) only">
+            <small class="muted" style="font-size:0.75rem;">Use lowercase letters, numbers, and hyphens only (auto-filled from Title).</small>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ch-sort">Slot Order</label>
+            <input class="form-control" id="ch-sort" type="number" min="1" value="1" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ch-title">Title</label>
+          <input class="form-control" id="ch-title" required placeholder="e.g. Biscuit Cipher">
+        </div>
+        <div class="grid grid-3">
+          <div class="form-group">
+            <label class="form-label" for="ch-cat">Category</label>
+            <select class="form-control" id="ch-cat">
+              {% for cat in ['Web','Cryptography','Forensics','Reverse Engineering','Pwn','Network','OSINT','Miscellaneous','Steganography'] %}
+              <option value="{{ cat }}">{{ cat }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ch-diff">Difficulty</label>
+            <select class="form-control" id="ch-diff">
+              {% for d in ['Easy','Medium','Hard','Super Hard','Unconventional'] %}
+              <option value="{{ d }}">{{ d }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="ch-pts">Points</label>
+            <input class="form-control" id="ch-pts" type="number" min="10" max="5000" value="150" required>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ch-status">Visibility</label>
+          <select class="form-control" id="ch-status">
+            <option value="published" selected>Published (Visible to Participants Now)</option>
+            <option value="draft">Draft (Hidden from Participants)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ch-author">Author</label>
+          <input class="form-control" id="ch-author" maxlength="80" placeholder="e.g. COOKIES Authoring Team">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ch-shared-flag">Static Flag</label>
+          <input class="form-control mono" id="ch-shared-flag" required placeholder="COOKIES{...}">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ch-stmt">Player-Facing Statement</label>
+          <textarea class="form-control" id="ch-stmt" rows="3" required></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label">Hints (up to 3, optional)</label>
+          {% for i in [1, 2, 3] %}
+          <div style="display:grid; grid-template-columns:1fr 120px; gap:0.5rem; margin-bottom:0.5rem; align-items:end;">
+            <div>
+              <label class="muted" for="ch-hint-{{ i }}-text" style="display:block; font-size:0.78rem; margin-bottom:0.2rem;">Hint {{ i }}</label>
+              <input class="form-control" id="ch-hint-{{ i }}-text" placeholder="Optional hint {{ i }} text">
+            </div>
+            <div>
+              <label class="muted" for="ch-hint-{{ i }}-cost" style="display:block; font-size:0.78rem; margin-bottom:0.2rem;">Points Reduced</label>
+              <input class="form-control" type="number" id="ch-hint-{{ i }}-cost" value="30" min="0" max="5000">
+            </div>
+          </div>
+          {% endfor %}
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Create Challenge</button>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function slugifyTitle(text) {
+  return (text || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64);
+}
+
+const chTitleInput = document.getElementById("ch-title");
+const chSlugInput = document.getElementById("ch-slug");
+let slugManuallyEdited = false;
+
+chSlugInput.addEventListener("input", () => {
+  slugManuallyEdited = chSlugInput.value.trim().length > 0;
+});
+
+chTitleInput.addEventListener("input", () => {
+  if (!slugManuallyEdited) {
+    chSlugInput.value = slugifyTitle(chTitleInput.value);
+  }
+});
+
+function collectHints(prefix) {
+  const hints = [];
+  for (let i = 1; i <= 3; i++) {
+    const text = document.getElementById(`${prefix}-hint-${i}-text`).value.trim();
+    if (!text) continue;
+    const rawCost = parseInt(document.getElementById(`${prefix}-hint-${i}-cost`).value, 10);
+    hints.push({
+      text,
+      cost: Number.isFinite(rawCost) && rawCost >= 0 ? rawCost : 30,
+    });
+  }
+  return hints;
+}
+
+function populateHints(prefix, hints) {
+  const list = Array.isArray(hints) ? hints : [];
+  for (let i = 1; i <= 3; i++) {
+    const item = list[i - 1];
+    const textEl = document.getElementById(`${prefix}-hint-${i}-text`);
+    const costEl = document.getElementById(`${prefix}-hint-${i}-cost`);
+    if (typeof item === "string") {
+      textEl.value = item;
+      costEl.value = 30;
+    } else if (item && typeof item === "object") {
+      textEl.value = item.text || "";
+      costEl.value = item.cost ?? 30;
+    } else {
+      textEl.value = "";
+      costEl.value = 30;
+    }
+  }
+}
+
+document.getElementById("create-challenge-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  let slugVal = slugifyTitle(chSlugInput.value || chTitleInput.value);
+  chSlugInput.value = slugVal;
+  if (!/^[a-z0-9-]+$/.test(slugVal) || slugVal.length < 2) {
+    CookiesCTF.showNotice("ch-admin-notice", "error", "Slug must be at least 2 characters using lowercase letters, numbers, and hyphens (e.g. web-warmup-1).");
+    return;
+  }
+  const staticFlag = document.getElementById("ch-shared-flag").value.trim();
+  if (!staticFlag) {
+    CookiesCTF.showNotice("ch-admin-notice", "error", "Please enter the static flag for this challenge.");
+    return;
+  }
+  const hintsList = collectHints("ch");
+  const body = {
+    wave_id: parseInt(document.getElementById("ch-wave").value, 10),
+    slug: slugVal,
+    title: chTitleInput.value.trim(),
+    category: document.getElementById("ch-cat").value,
+    difficulty: document.getElementById("ch-diff").value,
+    points: parseInt(document.getElementById("ch-pts").value, 10),
+    sort_order: parseInt(document.getElementById("ch-sort").value, 10),
+    author_name: document.getElementById("ch-author").value.trim(),
+    flag_mode: "shared",
+    shared_flag: staticFlag,
+    status: document.getElementById("ch-status").value,
+    statement: document.getElementById("ch-stmt").value.trim(),
+    hints: hintsList,
+  };
+  try {
+    await CookiesCTF.apiFetch("/api/v1/admin/challenges", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    window.location.reload();
+  } catch (err) {
+    CookiesCTF.showNotice("ch-admin-notice", "error", err.message);
+  }
+});
+
+async function loadChallengeEditor(chId) {
+  try {
+    const data = await CookiesCTF.apiFetch(`/api/v1/admin/challenges/${chId}`);
+    const ch = data.challenge;
+    document.getElementById("ed-id").value = ch.id;
+    document.getElementById("ed-id-label").textContent = `#${ch.id} (${ch.slug})`;
+    document.getElementById("ed-title").value = ch.title;
+    document.getElementById("ed-pts").value = ch.points;
+    document.getElementById("ed-sort").value = ch.sort_order;
+    document.getElementById("ed-status").value = ch.status;
+    document.getElementById("ed-author").value = ch.author_name || "";
+    document.getElementById("ed-reviewer").value = ch.reviewer_name || "";
+    document.getElementById("ed-service").value = ch.service_url || "";
+    document.getElementById("ed-stmt").value = ch.statement || "";
+    populateHints("ed", ch.hints);
+    document.getElementById("ed-writeup").value = ch.official_writeup || "";
+    const filesEl = document.getElementById("ed-files-list");
+    filesEl.textContent = "";
+    if (data.files && data.files.length) {
+      const label = document.createElement("span");
+      label.textContent = "Attached artifacts: ";
+      filesEl.appendChild(label);
+      const listWrap = document.createElement("div");
+      listWrap.style.cssText = "display:flex; flex-wrap:wrap; gap:0.4rem; margin-top:0.35rem;";
+      for (const f of data.files) {
+        const chip = document.createElement("span");
+        chip.className = "badge badge-neutral";
+        chip.style.cssText = "display:inline-flex; align-items:center; gap:0.4rem;";
+        const txt = document.createElement("span");
+        txt.textContent = `${f.filename} (${f.size_bytes} B)`;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn btn-danger btn-sm";
+        btn.style.cssText = "padding:0.1rem 0.4rem; font-size:0.72rem;";
+        btn.textContent = "Remove";
+        btn.onclick = () => deleteArtifact(ch.id, f.id);
+        chip.appendChild(txt);
+        chip.appendChild(btn);
+        listWrap.appendChild(chip);
+      }
+      filesEl.appendChild(listWrap);
+    } else {
+      filesEl.textContent = "No artifacts attached yet.";
+    }
+    document.getElementById("edit-challenge-card").style.display = "block";
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } catch (err) {
+    CookiesCTF.showNotice("ch-admin-notice", "error", err.message);
+  }
+}
+
+document.getElementById("edit-challenge-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const chId = document.getElementById("ed-id").value;
+  const hintsRaw = collectHints("ed");
+  try {
+    await CookiesCTF.apiFetch(`/api/v1/admin/challenges/${chId}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        title: document.getElementById("ed-title").value.trim(),
+        points: parseInt(document.getElementById("ed-pts").value, 10),
+        sort_order: parseInt(document.getElementById("ed-sort").value, 10),
+        status: document.getElementById("ed-status").value,
+        author_name: document.getElementById("ed-author").value.trim(),
+        reviewer_name: document.getElementById("ed-reviewer").value.trim(),
+        service_url: document.getElementById("ed-service").value.trim(),
+        statement: document.getElementById("ed-stmt").value.trim(),
+        hints: hintsRaw,
+        official_writeup: document.getElementById("ed-writeup").value.trim(),
+        reason: document.getElementById("ed-reason").value.trim(),
+      }),
+    });
+    window.location.reload();
+  } catch (err) {
+    CookiesCTF.showNotice("ch-admin-notice", "error", err.message);
+  }
+});
+
+document.getElementById("upload-artifact-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const chId = document.getElementById("ed-id").value;
+  const fileInput = document.getElementById("ed-file-input");
+  if (!fileInput.files.length) return;
+  const fd = new FormData();
+  fd.append("file", fileInput.files[0]);
+  try {
+    await CookiesCTF.apiUpload(`/api/v1/admin/challenges/${chId}/files`, fd);
+    await loadChallengeEditor(chId);
+    CookiesCTF.showNotice("ch-admin-notice", "success", "Artifact uploaded to private storage.");
+  } catch (err) {
+    CookiesCTF.showNotice("ch-admin-notice", "error", err.message);
+  }
+});
+
+async function setChallengeStatus(chId, newStatus) {
+  try {
+    await CookiesCTF.apiFetch(`/api/v1/admin/challenges/${chId}`, {
+      method: "PATCH",
+      body: JSON.stringify({ status: newStatus, reason: `Admin workflow change to ${newStatus}` }),
+    });
+    window.location.reload();
+  } catch (err) {
+    CookiesCTF.showNotice("ch-admin-notice", "error", err.message);
+  }
+}
+
+async function allocateFlags(chId) {
+  try {
+    const res = await CookiesCTF.apiFetch(`/api/v1/admin/challenges/${chId}/allocate-flags`, {
+      method: "POST",
+      body: "{}",
+    });
+    if (res.provisioned && res.provisioned.length > 0) {
+      document.getElementById("provisioned-flags-pre").textContent = JSON.stringify(res.provisioned, null, 2);
+      document.getElementById("provisioned-flags-box").style.display = "block";
+    } else {
+      CookiesCTF.showNotice("ch-admin-notice", "info", "All active teams already have allocated flags for this challenge.");
+    }
+  } catch (err) {
+    CookiesCTF.showNotice("ch-admin-notice", "error", err.message);
+  }
+}
+
+async function deleteChallenge(chId, solveCount) {
+  const extra = solveCount > 0 ? ` Warning: ${solveCount} team solve(s) exist and will be removed.` : "";
+  if (!confirm(`Delete challenge #${chId} and its artifacts?${extra}`)) return;
+  try {
+    await CookiesCTF.apiFetch(`/api/v1/admin/challenges/${chId}?reason=${encodeURIComponent("Admin challenge delete")}`, {
+      method: "DELETE",
+    });
+    window.location.reload();
+  } catch (err) {
+    CookiesCTF.showNotice("ch-admin-notice", "error", err.message);
+  }
+}
+
+async function deleteArtifact(chId, fileId) {
+  if (!confirm("Remove this attached artifact file?")) return;
+  try {
+    await CookiesCTF.apiFetch(`/api/v1/admin/challenges/${chId}/files/${fileId}`, {
+      method: "DELETE",
+    });
+    await loadChallengeEditor(chId);
+    CookiesCTF.showNotice("ch-admin-notice", "success", "Artifact removed.");
+  } catch (err) {
+    CookiesCTF.showNotice("ch-admin-notice", "error", err.message);
+  }
+}
+</script>
+{% endblock %}

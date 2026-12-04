@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% block title %}Admin Overview — COOKIES CTF{% endblock %}
+{% block content %}
+{% include "admin/_nav.html" %}
+
+<div id="admin-overview-notice" class="alert" style="display:none;"></div>
+
+<div class="grid grid-4 mb-2">
+  <div class="card"><div class="stat-label">Participants</div><div class="stat-value">{{ counts.users }}</div></div>
+  <div class="card"><div class="stat-label">Teams</div><div class="stat-value">{{ counts.teams }}</div></div>
+  <div class="card"><div class="stat-label">Published Challenges</div><div class="stat-value">{{ counts.published_challenges }} / {{ counts.challenges }}</div></div>
+  <div class="card"><div class="stat-label">Open Security Alerts</div><div class="stat-value">{{ counts.open_security_events }}</div></div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2 class="card-title">Event State &amp; Controls</h2>
+    {% if event %}
+    <form id="event-control-form">
+      <div class="form-group">
+        <label class="form-label" for="ev-status">Event Status</label>
+        <select class="form-control" id="ev-status">
+          {% for st in ['draft', 'registration', 'running', 'frozen', 'ended'] %}
+          <option value="{{ st }}" {% if event.status == st %}selected{% endif %}>{{ st|upper }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="grid grid-3">
+        <div class="form-group">
+          <label class="form-label" for="ev-max-team">Max Team Size</label>
+          <input class="form-control" id="ev-max-team" type="number" min="1" max="10" value="{{ event.max_team_size }}">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ev-max-teams">Max Teams</label>
+          <input class="form-control" id="ev-max-teams" type="number" min="1" max="5000" value="{{ event.max_teams }}">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ev-reg-open">Registration</label>
+          <select class="form-control" id="ev-reg-open">
+            <option value="true" {% if event.registration_open %}selected{% endif %}>Open</option>
+            <option value="false" {% if not event.registration_open %}selected{% endif %}>Closed</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ev-rules">Rules Markdown</label>
+        <textarea class="form-control" id="ev-rules" rows="3">{{ event.rules_markdown }}</textarea>
+      </div>
+      <div class="form-group">
+        <label style="display:flex; gap:0.5rem; align-items:center;">
+          <input type="checkbox" id="ev-frozen" {% if event.scoreboard_frozen %}checked{% endif %}>
+          <span>Freeze Public Scoreboard <span class="muted" style="font-size:0.8rem;">(uncheck &amp; save to show live standings on Leaderboard)</span></span>
+        </label>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ev-reason">Audit Reason (required, min 3 chars)</label>
+        <input class="form-control" id="ev-reason" required minlength="3" value="Updated event configuration" placeholder="e.g., Opening qualifier competition">
+      </div>
+      <button type="submit" class="btn btn-primary">Save Event Configuration</button>
+      <div id="event-save-notice" class="alert mt-2" style="display:none;"></div>
+    </form>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 class="card-title">Publish Announcement</h2>
+    {% if event %}
+    <form id="announcement-form">
+      <div class="form-group">
+        <label class="form-label" for="ann-title">Title</label>
+        <input class="form-control" id="ann-title" required minlength="3">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ann-severity">Severity</label>
+        <select class="form-control" id="ann-severity">
+          <option value="info">Info</option>
+          <option value="warning">Warning</option>
+          <option value="urgent">Urgent</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="ann-body">Message</label>
+        <textarea class="form-control" id="ann-body" rows="4" required minlength="5"></textarea>
+      </div>
+      <button type="submit" class="btn btn-secondary">Publish Notice</button>
+      <div id="ann-save-notice" class="alert mt-2" style="display:none;"></div>
+    </form>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card mt-2">
+  <h2 class="card-title">Published Announcements</h2>
+  {% if announcements %}
+    <div style="display:flex; flex-direction:column; gap:0.65rem;">
+      {% for a in announcements %}
+        <div class="card-subtle" id="admin-ann-{{ a.id }}">
+          <div class="flex-between">
+            <div>
+              <strong>{{ a.title }}</strong>
+              <span class="badge {% if a.severity == 'urgent' %}badge-crimson{% elif a.severity == 'warning' %}badge-amber{% else %}badge-purple{% endif %}">
+                {{ a.severity|upper }}
+              </span>
+            </div>
+            {% if 'event_manager' in auth.roles or 'super_admin' in auth.roles %}
+              <button type="button" class="btn btn-danger btn-sm" onclick="deleteAnnouncement({{ a.id }})">Delete</button>
+            {% endif %}
+          </div>
+          <p class="mt-1 mb-1">{{ a.body }}</p>
+          <div class="mono muted">{{ a.created_at|fmt_time }}</div>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="muted">No announcements published for this event.</p>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const evForm = document.getElementById("event-control-form");
+if (evForm) {
+  evForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await CookiesCTF.apiFetch("/api/v1/admin/events/{{ event.id if event else 1 }}", {
+        method: "PATCH",
+        body: JSON.stringify({
+          status: document.getElementById("ev-status").value,
+          max_team_size: parseInt(document.getElementById("ev-max-team").value, 10),
+          max_teams: parseInt(document.getElementById("ev-max-teams").value, 10),
+          registration_open: document.getElementById("ev-reg-open").value === "true",
+          scoreboard_frozen: document.getElementById("ev-frozen").checked,
+          rules_markdown: document.getElementById("ev-rules").value,
+          reason: document.getElementById("ev-reason").value.trim(),
+        }),
+      });
+      const okMsg = "Changes saved successfully.";
+      CookiesCTF.showNotice("admin-overview-notice", "success", okMsg);
+      CookiesCTF.showNotice("event-save-notice", "success", okMsg);
+    } catch (err) {
+      CookiesCTF.showNotice("admin-overview-notice", "error", err.message);
+      CookiesCTF.showNotice("event-save-notice", "error", err.message);
+    }
+  });
+}
+
+const annForm = document.getElementById("announcement-form");
+if (annForm) {
+  annForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      await CookiesCTF.apiFetch("/api/v1/admin/announcements", {
+        method: "POST",
+        body: JSON.stringify({
+          event_id: {{ event.id if event else 1 }},
+          title: document.getElementById("ann-title").value.trim(),
+          severity: document.getElementById("ann-severity").value,
+          body: document.getElementById("ann-body").value.trim(),
+        }),
+      });
+      const annMsg = "Announcement published successfully.";
+      CookiesCTF.showNotice("admin-overview-notice", "success", annMsg);
+      CookiesCTF.showNotice("ann-save-notice", "success", annMsg);
+      annForm.reset();
+      window.location.reload();
+    } catch (err) {
+      CookiesCTF.showNotice("admin-overview-notice", "error", err.message);
+      CookiesCTF.showNotice("ann-save-notice", "error", err.message);
+    }
+  });
+}
+
+async function deleteAnnouncement(annId) {
+  if (!confirm("Delete this announcement? It will be removed from participant and organizer views.")) return;
+  try {
+    const res = await CookiesCTF.apiFetch(`/api/v1/admin/announcements/${annId}?reason=${encodeURIComponent("Admin overview delete")}`, {
+      method: "DELETE",
+    });
+    const el = document.getElementById(`admin-ann-${annId}`);
+    if (el) el.remove();
+    CookiesCTF.showNotice("admin-overview-notice", "success", res.message || "Announcement deleted.");
+  } catch (err) {
+    CookiesCTF.showNotice("admin-overview-notice", "error", err.message);
+  }
+}
+</script>
+{% endblock %}

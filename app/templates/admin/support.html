@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Admin Support Desk — COOKIES CTF{% endblock %}
+{% block content %}
+{% include "admin/_nav.html" %}
+<div id="admin-support-notice" class="alert" style="display:none;"></div>
+
+<div class="card" data-live-section="admin-support-tickets">
+  <div class="flex-between mb-2">
+    <div>
+      <h2 class="card-title" style="margin-bottom:0.2rem;">Participant Support Questions ({{ support_messages|length }})</h2>
+      <p class="muted" style="font-size:0.86rem; margin:0;">
+        Live alerts notify you automatically when participants ask questions. Sending a reply pushes an instant popup to that participant. Message history auto-clears after 10 minutes.
+      </p>
+    </div>
+  </div>
+
+  {% if support_messages %}
+    <div style="display:flex; flex-direction:column; gap:0.9rem;">
+      {% for m in support_messages %}
+        <div class="card-subtle" style="{% if m.status == 'open' %}border-color:#d4a359;{% endif %}">
+          <div class="flex-between">
+            <div>
+              <strong>#{{ m.id }} &mdash; {{ m.subject }}</strong>
+              <span class="badge badge-cocoa" style="margin-left:0.35rem;">{{ m.display_name }} (@{{ m.username }})</span>
+              {% if m.team_name %}
+                <span class="badge badge-neutral">Team: {{ m.team_name }}</span>
+              {% endif %}
+              <span class="badge badge-purple">{{ m.category|replace('_', ' ')|title }}</span>
+            </div>
+            <div>
+              {% if m.status == 'open' %}
+                <span class="badge badge-amber">OPEN</span>
+              {% elif m.status == 'replied' %}
+                <span class="badge badge-sage">REPLIED</span>
+              {% else %}
+                <span class="badge badge-neutral">CLOSED</span>
+              {% endif %}
+            </div>
+          </div>
+
+          <p class="mt-1 mb-1" style="white-space:pre-wrap;">{{ m.message }}</p>
+          <div class="mono muted" style="font-size:0.8rem;">Asked: {{ m.created_at|fmt_time }}</div>
+
+          {% if m.admin_reply %}
+            <div class="alert alert-success mt-1 mb-1">
+              <div class="flex-between">
+                <strong>Sent Reply{% if m.replier_username %} (@{{ m.replier_username }}){% endif %}</strong>
+                <span class="mono muted" style="font-size:0.78rem;">{{ m.replied_at|fmt_time }}</span>
+              </div>
+              <div class="mt-1" style="white-space:pre-wrap;">{{ m.admin_reply }}</div>
+            </div>
+          {% endif %}
+
+          <form class="mt-2" onsubmit="return sendAdminReply(event, {{ m.id }})">
+            <div class="grid grid-2" style="grid-template-columns: 3fr 1fr; align-items:end;">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="reply-text-{{ m.id }}">Reply to @{{ m.username }}</label>
+                <input class="form-control" id="reply-text-{{ m.id }}" required minlength="2" maxlength="2000"
+                       value="{{ m.admin_reply or '' }}" placeholder="Type organizer reply (sent with live popup)...">
+              </div>
+              <div style="display:flex; gap:0.4rem;">
+                <select class="form-control" id="reply-status-{{ m.id }}" style="width:auto;">
+                  <option value="replied" selected>Replied</option>
+                  <option value="closed">Closed</option>
+                </select>
+                <button type="submit" class="btn btn-primary btn-sm">Send Reply</button>
+              </div>
+            </div>
+          </form>
+        </div>
+      {% endfor %}
+    </div>
+  {% else %}
+    <p class="muted">No participant questions received yet.</p>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function sendAdminReply(event, msgId) {
+  event.preventDefault();
+  const reply = document.getElementById(`reply-text-${msgId}`).value.trim();
+  const status = document.getElementById(`reply-status-${msgId}`).value;
+  if (!reply || reply.length < 2) return false;
+  try {
+    const res = await CookiesCTF.apiFetch(`/api/v1/admin/support/messages/${msgId}/reply`, {
+      method: "POST",
+      body: JSON.stringify({ reply, status }),
+    });
+    CookiesCTF.showNotice("admin-support-notice", "success", res.message || "Reply sent to participant.");
+    if (typeof CookiesCTF.refreshLiveNow === "function") {
+      await CookiesCTF.refreshLiveNow({ forceSection: true });
+    } else {
+      window.location.reload();
+    }
+  } catch (err) {
+    CookiesCTF.showNotice("admin-support-notice", "error", err.message);
+  }
+  return false;
+}
+
+setInterval(() => {
+  const active = document.activeElement;
+  const typingDirtyReply =
+    active &&
+    ["INPUT", "TEXTAREA", "SELECT"].includes(active.tagName) &&
+    active.value !== active.defaultValue;
+  if (!typingDirtyReply && document.visibilityState === "visible" && typeof CookiesCTF.refreshLiveNow === "function") {
+    CookiesCTF.refreshLiveNow();
+  }
+}, 10000);
+</script>
+{% endblock %}

@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Help &amp; Support — COOKIES CTF{% endblock %}
+{% block content %}
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Participant Help &amp; Support</h1>
+    <p class="page-desc">Facing a technical issue or competition question? Message the organizers directly here.</p>
+  </div>
+  {% if auth.team_name %}
+    <span class="badge badge-cocoa">Team: {{ auth.team_name }}</span>
+  {% endif %}
+</div>
+
+<div class="grid grid-2" style="grid-template-columns: 1fr 1.25fr;">
+  <div style="display:flex; flex-direction:column; gap:1rem;">
+    <div class="card" style="border-color: #d8c2a8; background: #fbf4ea;">
+      <h2 class="card-title">Instructions Before Sending a Message</h2>
+      <ol style="margin:0.5rem 0 0; padding-left:1.25rem; display:flex; flex-direction:column; gap:0.45rem; font-size:0.9rem;">
+        <li><strong>Do NOT ask for hints:</strong> Requests asking for flag hints, answers, or challenge solutions will not be answered.</li>
+        <li><strong>Describe the exact issue clearly:</strong> Mention the challenge name, wave, and exact error if a service or download is broken.</li>
+        <li><strong>Team Captain Only:</strong> Please only let your team captain send support messages on behalf of the team.</li>
+        <li><strong>No Unwanted or Repeated Messages:</strong> If you send unwanted messages or too many messages at a time, your account will be frozen for some time.</li>
+      </ol>
+    </div>
+
+    <div class="card">
+      <h2 class="card-title">Ask a Question / Report an Issue</h2>
+      <div id="support-notice" class="alert" style="display:none;"></div>
+      <form id="support-form">
+        <div class="form-group">
+          <label class="form-label" for="sup-cat">Topic</label>
+          <select class="form-control" id="sup-cat">
+            <option value="technical">Technical / Platform Issue</option>
+            <option value="challenge_issue">Broken Challenge / Download Issue</option>
+            <option value="account_team">Account, Device or Team Help</option>
+            <option value="general">General Competition Question</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="sup-subject">Subject</label>
+          <input class="form-control" id="sup-subject" required minlength="3" maxlength="120" placeholder="e.g., Challenge service connection error">
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="sup-msg">Message</label>
+          <textarea class="form-control" id="sup-msg" rows="4" required minlength="5" maxlength="2000" placeholder="Explain the issue clearly (do not ask for hints)..."></textarea>
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Send Message to Organizers</button>
+      </form>
+    </div>
+  </div>
+
+  <div class="card" data-live-section="participant-support">
+    <h2 class="card-title">My Messages &amp; Organizer Replies ({{ messages|length }})</h2>
+    <p class="muted" style="font-size:0.82rem; margin:-0.3rem 0 0.75rem;">
+      Message history is automatically deleted after 10 minutes.
+    </p>
+    {% if messages %}
+      <div style="display:flex; flex-direction:column; gap:0.8rem;">
+        {% for m in messages %}
+          <div class="card-subtle">
+            <div class="flex-between">
+              <div>
+                <strong>{{ m.subject }}</strong>
+                <span class="badge badge-neutral" style="margin-left:0.35rem;">{{ m.category|replace('_', ' ')|title }}</span>
+              </div>
+              {% if m.status == 'replied' %}
+                <span class="badge badge-sage">Replied</span>
+              {% elif m.status == 'closed' %}
+                <span class="badge badge-neutral">Closed</span>
+              {% else %}
+                <span class="badge badge-amber">Waiting for Reply</span>
+              {% endif %}
+            </div>
+            <p class="mt-1 mb-1" style="white-space:pre-wrap;">{{ m.message }}</p>
+            <div class="mono muted" style="font-size:0.8rem;">Sent: {{ m.created_at|fmt_time }}</div>
+
+            {% if m.admin_reply %}
+              <div class="alert alert-info mt-1 mb-0" style="margin-bottom:0;">
+                <div class="flex-between">
+                  <strong>Organizer Reply{% if m.replier_username %} (@{{ m.replier_username }}){% endif %}</strong>
+                  <span class="mono muted" style="font-size:0.78rem;">{{ m.replied_at|fmt_time }}</span>
+                </div>
+                <div class="mt-1" style="white-space:pre-wrap;">{{ m.admin_reply }}</div>
+              </div>
+            {% endif %}
+          </div>
+        {% endfor %}
+      </div>
+    {% else %}
+      <p class="muted">You haven't sent any support messages yet.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById("support-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    const res = await CookiesCTF.apiFetch("/api/v1/support/messages", {
+      method: "POST",
+      body: JSON.stringify({
+        category: document.getElementById("sup-cat").value,
+        subject: document.getElementById("sup-subject").value.trim(),
+        message: document.getElementById("sup-msg").value.trim(),
+      }),
+    });
+    document.getElementById("support-form").reset();
+    CookiesCTF.showNotice("support-notice", "success", res.message || "Your question has been sent to the organizers.");
+    if (typeof CookiesCTF.refreshLiveNow === "function") {
+      await CookiesCTF.refreshLiveNow();
+    } else {
+      window.location.reload();
+    }
+  } catch (err) {
+    CookiesCTF.showNotice("support-notice", "error", err.message);
+  }
+});
+
+setInterval(() => {
+  if (document.visibilityState === "visible" && typeof CookiesCTF.refreshLiveNow === "function") {
+    CookiesCTF.refreshLiveNow();
+  }
+}, 10000);
+</script>
+{% endblock %}

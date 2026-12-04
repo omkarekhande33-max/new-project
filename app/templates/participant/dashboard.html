@@ -1,0 +1,192 @@
+{% extends "base.html" %}
+{% block title %}Participant Dashboard — COOKIES CTF{% endblock %}
+{% block content %}
+<div data-live-section="participant-dashboard">
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Participant Dashboard</h1>
+    <p class="page-desc">
+      Event: <strong>{{ event.name if event else "None" }}</strong>
+      {% if event %}
+        &bull; Status: <span class="badge badge-purple">{{ event.status|upper }}</span>
+        &bull; Registration: <span class="badge {% if event.registration_open %}badge-sage{% else %}badge-amber{% endif %}">{{ "Open" if event.registration_open else "Closed" }}</span>
+        &bull; Scoreboard: <span class="badge {% if event.scoreboard_frozen %}badge-amber{% else %}badge-sage{% endif %}">{{ "Frozen" if event.scoreboard_frozen else "Live" }}</span>
+        &bull; Max Team Size: <strong>{{ event.max_team_size }}</strong>
+      {% endif %}
+    </p>
+  </div>
+  <div class="flex-between">
+    {% if auth.status == 'active' %}
+      <a href="/challenges" class="btn btn-primary">Open Challenges</a>
+      <a href="/team" class="btn btn-outline">Manage Team</a>
+    {% else %}
+      <span class="badge badge-crimson">ACCOUNT SUSPENDED — DASHBOARD FROZEN</span>
+    {% endif %}
+  </div>
+</div>
+
+{% if auth.status != 'active' %}
+<div class="card mb-2" style="border: 2px solid #b42318; background: #fef3f2; text-align: center; padding: 2.5rem 1.5rem;">
+  <span class="badge badge-crimson" style="font-size: 0.85rem; margin-bottom: 1rem;">ACCOUNT SUSPENDED &bull; DASHBOARD FROZEN</span>
+  <div style="font-size: clamp(2.1rem, 5.5vw, 3.8rem); font-weight: 800; line-height: 1.15; color: #8c1d18; letter-spacing: -0.02em; margin: 0.6rem 0;">
+    Hamse Hoshiyari Nahi Mittar
+  </div>
+  <p class="mt-1" style="font-size: 1.05rem; color: #7a271a; max-width: 640px; margin: 0.75rem auto 0;">
+    Your participant account has been suspended by an organizer and your dashboard is frozen. Challenge access, flag submissions, and team actions are disabled.
+  </p>
+</div>
+<div aria-disabled="true" style="pointer-events: none; opacity: 0.35; filter: grayscale(40%); user-select: none;">
+{% endif %}
+
+{% if event and event.status not in ['running', 'frozen'] %}
+<div class="alert alert-info">
+  <strong>Event Notice:</strong> Competition status is currently <strong>{{ event.status|upper }}</strong>. Challenge unlocking and flag submissions are controlled by event status and server wave schedules.
+</div>
+{% endif %}
+
+{% if not team %}
+<div class="alert alert-warning">
+  <strong>No Team Assigned:</strong> You must create a team or join one with a captain's single-use invite before unlocking challenges or submitting flags.
+  <a href="/team" class="btn btn-sm btn-primary" style="margin-left:0.6rem;">Go to Team Page</a>
+</div>
+{% endif %}
+
+<div class="grid grid-4 mb-2">
+  <div class="card">
+    <div class="stat-label">Team</div>
+    <div class="stat-value" style="font-size:1.3rem;">{{ team.name if team else "Unassigned" }}</div>
+    <div class="muted mt-1">{{ auth.team_role|title if auth.team_role else "Create or join a team" }}</div>
+  </div>
+  <div class="card">
+    <div class="stat-label">Verified Score</div>
+    <div class="stat-value">{{ team_score }}</div>
+    <div class="muted mt-1">Rank: {{ "#" ~ team_rank if team_rank else "—" }}</div>
+  </div>
+  <div class="card">
+    <div class="stat-label">Team Solves</div>
+    <div class="stat-value">{{ solve_count }}</div>
+    <div class="muted mt-1">Atomic verified solves</div>
+  </div>
+  <div class="card">
+    <div class="stat-label">Device Status</div>
+    <div class="stat-value" style="font-size:1.25rem;">
+      {% if auth.approved_device_count > 0 %}
+        <span class="badge badge-sage">Enrolled ({{ auth.approved_device_count }})</span>
+      {% else %}
+        <span class="badge badge-amber">Not Enrolled</span>
+      {% endif %}
+    </div>
+    <div class="muted mt-1"><a href="/account/devices">Manage WebAuthn device</a></div>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2 class="card-title">Wave Schedule &amp; Access</h2>
+    {% for w in waves %}
+      <div class="card-subtle mt-1">
+        <div class="flex-between">
+          <div>
+            <strong>{{ w.name }}</strong>
+            <span class="badge badge-cocoa">{{ w.mode|title }}</span>
+          </div>
+          {% if w.status == 'open' %}
+            <span class="badge badge-sage">Open &bull; <span class="mono" data-countdown-target="{{ w.closes_at }}"></span> left</span>
+          {% elif w.status == 'upcoming' %}
+            <span class="badge badge-amber">Opens in <span class="mono" data-countdown-target="{{ w.opens_at }}"></span></span>
+          {% else %}
+            <span class="badge badge-neutral">Closed</span>
+          {% endif %}
+        </div>
+        <div class="mono muted mt-1">{{ w.opens_at|fmt_time }} &rarr; {{ w.closes_at|fmt_time }}</div>
+      </div>
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    <h2 class="card-title">Team Roster &amp; Announcements</h2>
+    {% if team_members %}
+      <div class="table-wrap mb-2">
+        <table>
+          <thead><tr><th>Member</th><th>Role</th></tr></thead>
+          <tbody>
+            {% for m in team_members %}
+            <tr>
+              <td><strong>{{ m.display_name }}</strong> <span class="mono muted">@{{ m.username }}</span></td>
+              <td><span class="badge {% if m.role == 'captain' %}badge-purple{% else %}badge-neutral{% endif %}">{{ m.role|title }}</span></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% endif %}
+    {% if announcements %}
+      {% for a in announcements %}
+        <div class="card-subtle mt-1">
+          <div class="flex-between">
+            <strong>{{ a.title }}</strong>
+            <span class="badge badge-purple">{{ a.severity|upper }}</span>
+          </div>
+          <p class="mt-1">{{ a.body }}</p>
+          <div class="mono muted">{{ a.created_at|fmt_time }}</div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="muted">No event notices right now.</p>
+    {% endif %}
+  </div>
+</div>
+
+{% if auth.status == 'active' %}
+<div class="card mt-2">
+  <div class="flex-between mb-1">
+    <h2 class="card-title" style="margin-bottom:0;">Published Challenges</h2>
+    <a href="/challenges" class="btn btn-outline btn-sm">View All Challenges</a>
+  </div>
+  {% set ns = namespace(has_any=false) %}
+  <div class="table-wrap mt-1">
+    <table>
+      <thead><tr><th>Challenge</th><th>Wave</th><th>Category</th><th>Difficulty</th><th>Points</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for cw in challenge_waves %}
+          {% for ch in cw.challenges %}
+            {% set ns.has_any = true %}
+            <tr>
+              <td><strong>{{ ch.title }}</strong></td>
+              <td>{{ cw.name }}</td>
+              <td><span class="badge badge-purple">{{ ch.category }}</span></td>
+              <td>{{ ch.difficulty }}</td>
+              <td><strong>{{ ch.points }}</strong></td>
+              <td>
+                {% if ch.solved %}
+                  <span class="badge badge-sage">Solved</span>
+                {% elif ch.unlocked %}
+                  <span class="badge badge-cocoa">Unlocked</span>
+                {% else %}
+                  <span class="badge badge-neutral">Locked</span>
+                {% endif %}
+              </td>
+              <td>
+                {% if ch.unlocked %}
+                  <a href="/challenges/{{ ch.id }}" class="btn btn-primary btn-sm">Open</a>
+                {% else %}
+                  <span class="muted" style="font-size:0.8rem;">{{ ch.lock_reason }}</span>
+                {% endif %}
+              </td>
+            </tr>
+          {% endfor %}
+        {% endfor %}
+        {% if not ns.has_any %}
+          <tr><td colspan="7" class="muted">No challenges published yet.</td></tr>
+        {% endif %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
+
+{% if auth.status != 'active' %}
+</div>
+{% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,121 @@
+{% extends "base.html" %}
+{% block title %}Admin Waves — COOKIES CTF{% endblock %}
+{% block content %}
+{% include "admin/_nav.html" %}
+<div id="wave-notice" class="alert" style="display:none;"></div>
+
+<div class="card mb-2">
+  <h2 class="card-title">Wave Schedule &amp; Unlock Rules (Server UTC Time)</h2>
+  <div class="table-wrap mt-1">
+    <table>
+      <thead><tr><th>Seq</th><th>Name</th><th>Stage</th><th>Mode</th><th>Opens At (UTC)</th><th>Closes At (UTC)</th><th>Update</th></tr></thead>
+      <tbody>
+        {% for w in waves %}
+        <tr>
+          <td class="mono">#{{ w.sequence }}</td>
+          <td><input class="form-control" id="w-name-{{ w.id }}" value="{{ w.name }}"></td>
+          <td>{{ w.stage|title }}</td>
+          <td>
+            <select class="form-control" id="w-mode-{{ w.id }}">
+              <option value="open" {% if w.mode == 'open' %}selected{% endif %}>open</option>
+              <option value="sequential" {% if w.mode == 'sequential' %}selected{% endif %}>sequential</option>
+            </select>
+          </td>
+          <td>
+            <input class="form-control mono" id="w-open-{{ w.id }}" value="{{ w.opens_at }}">
+            <div class="muted" style="font-size:0.76rem; margin-top:0.25rem;">{{ w.opens_at|fmt_time }}</div>
+          </td>
+          <td>
+            <input class="form-control mono" id="w-close-{{ w.id }}" value="{{ w.closes_at }}">
+            <div class="muted" style="font-size:0.76rem; margin-top:0.25rem;">{{ w.closes_at|fmt_time }}</div>
+          </td>
+          <td><button class="btn btn-primary btn-sm" onclick="saveWave({{ w.id }})">Save</button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2 class="card-title">Create New Wave</h2>
+  <form id="create-wave-form" class="grid grid-3 mt-1">
+    <div class="form-group">
+      <label class="form-label" for="nw-seq">Sequence #</label>
+      <input class="form-control" id="nw-seq" type="number" min="1" value="{{ (waves|length) + 1 }}" required>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="nw-name">Wave Name</label>
+      <input class="form-control" id="nw-name" required placeholder="e.g., Tie-Breaker Wave">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="nw-stage">Stage / Mode</label>
+      <div style="display:flex; gap:0.5rem;">
+        <select class="form-control" id="nw-stage">
+          <option value="qualifier">qualifier</option>
+          <option value="final" selected>final</option>
+        </select>
+        <select class="form-control" id="nw-mode">
+          <option value="open">open</option>
+          <option value="sequential">sequential</option>
+        </select>
+      </div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="nw-open">Opens At (ISO UTC)</label>
+      <input class="form-control mono" id="nw-open" required value="{{ server_time_utc }}">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="nw-close">Closes At (ISO UTC)</label>
+      <input class="form-control mono" id="nw-close" required value="{{ server_time_utc }}">
+    </div>
+    <div class="form-group" style="display:flex; align-items:flex-end;">
+      <button type="submit" class="btn btn-secondary">Add Wave</button>
+    </div>
+  </form>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function saveWave(waveId) {
+  const reason = prompt("Audit reason for wave schedule update:", "Organizer wave schedule adjustment");
+  if (!reason) return;
+  try {
+    await CookiesCTF.apiFetch(`/api/v1/admin/waves/${waveId}`, {
+      method: "PATCH",
+      body: JSON.stringify({
+        name: document.getElementById(`w-name-${waveId}`).value.trim(),
+        mode: document.getElementById(`w-mode-${waveId}`).value,
+        opens_at: document.getElementById(`w-open-${waveId}`).value.trim(),
+        closes_at: document.getElementById(`w-close-${waveId}`).value.trim(),
+        reason: reason.trim(),
+      }),
+    });
+    CookiesCTF.showNotice("wave-notice", "success", `Wave #${waveId} updated.`);
+  } catch (err) {
+    CookiesCTF.showNotice("wave-notice", "error", err.message);
+  }
+}
+
+document.getElementById("create-wave-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    await CookiesCTF.apiFetch("/api/v1/admin/waves", {
+      method: "POST",
+      body: JSON.stringify({
+        event_id: {{ waves[0].event_id if waves else 1 }},
+        sequence: parseInt(document.getElementById("nw-seq").value, 10),
+        name: document.getElementById("nw-name").value.trim(),
+        stage: document.getElementById("nw-stage").value,
+        mode: document.getElementById("nw-mode").value,
+        opens_at: document.getElementById("nw-open").value.trim(),
+        closes_at: document.getElementById("nw-close").value.trim(),
+      }),
+    });
+    window.location.reload();
+  } catch (err) {
+    CookiesCTF.showNotice("wave-notice", "error", err.message);
+  }
+});
+</script>
+{% endblock %}

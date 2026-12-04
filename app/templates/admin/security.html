@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Admin Security Events — COOKIES CTF{% endblock %}
+{% block content %}
+{% include "admin/_nav.html" %}
+<div id="sec-notice" class="alert" style="display:none;"></div>
+
+<div class="card mb-2">
+  <h2 class="card-title">Flag-Sharing Investigation View</h2>
+  <p class="muted" style="font-size:0.88rem;">
+    Do not automatically disqualify on a single alert; review submitting team, owning team, challenge, and associated account before applying published rules.
+  </p>
+  <div class="table-wrap mt-1">
+    <table>
+      <thead><tr><th>Time (UTC)</th><th>Account</th><th>Submitting Team</th><th>Sanitized Investigation Metadata</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for f in flag_sharing_alerts %}
+        <tr>
+          <td class="mono">{{ f.created_at|fmt_time }}</td>
+          <td class="mono">@{{ f.username or "unknown" }}</td>
+          <td>{{ f.team_name or f.team_id }}</td>
+          <td class="mono">{{ f.sanitized_metadata }}</td>
+          <td>{% if f.resolved %}<span class="badge badge-sage">Resolved</span>{% else %}<span class="badge badge-crimson">Open</span>{% endif %}</td>
+          <td>
+            {% if not f.resolved %}
+              <button class="btn btn-outline btn-sm" onclick="resolveEvent({{ f.id }})">Mark Reviewed</button>
+            {% else %}—{% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="muted">No foreign-flag submissions detected.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2 class="card-title">All Security Telemetry (Sanitized)</h2>
+  <div class="table-wrap mt-1">
+    <table>
+      <thead><tr><th>Time (UTC)</th><th>Severity</th><th>Event Type</th><th>User / Team</th><th>Metadata</th><th>State</th></tr></thead>
+      <tbody>
+        {% for e in security_events %}
+        <tr>
+          <td class="mono muted">{{ e.created_at|fmt_time }}</td>
+          <td>
+            <span class="badge {% if e.severity in ['high','critical'] %}badge-crimson{% elif e.severity == 'medium' %}badge-amber{% else %}badge-neutral{% endif %}">
+              {{ e.severity|upper }}
+            </span>
+          </td>
+          <td class="mono">{{ e.event_type }}</td>
+          <td class="mono">{{ e.username or "—" }} / {{ e.team_name or "—" }}</td>
+          <td class="mono muted">{{ e.sanitized_metadata }}</td>
+          <td>
+            {% if e.resolved %}
+              <span class="badge badge-sage">Resolved</span>
+            {% else %}
+              <button class="btn btn-outline btn-sm" onclick="resolveEvent({{ e.id }})">Resolve</button>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="6" class="muted">No security events recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function resolveEvent(eventId) {
+  const reason = prompt("Investigation note / resolution reason:", "Reviewed by Security Admin");
+  if (!reason) return;
+  try {
+    await CookiesCTF.apiFetch(`/api/v1/admin/security-events/${eventId}/resolve?reason=${encodeURIComponent(reason)}`, {
+      method: "POST",
+      body: "{}",
+    });
+    window.location.reload();
+  } catch (err) {
+    CookiesCTF.showNotice("sec-notice", "error", err.message);
+  }
+}
+</script>
+{% endblock %}

@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% block title %}Leaderboard — COOKIES CTF{% endblock %}
+{% block content %}
+<div data-live-section="participant-leaderboard">
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Leaderboard</h1>
+    <p class="page-desc">
+      Verified standings derived from atomic score ledger events.
+      <strong>Tie-break rule:</strong> {{ tie_break_rule }}
+    </p>
+  </div>
+  <div>
+    {% if scoreboard_frozen %}
+      <span class="badge badge-amber">Scoreboard Frozen ({{ freeze_at|fmt_time }})</span>
+    {% else %}
+      <span class="badge badge-sage">Live Standings</span>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card">
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Rank</th>
+          <th>Team</th>
+          <th>Solves</th>
+          <th>Verified Score</th>
+          <th>Last Scoring Solve (UTC)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in standings %}
+        <tr {% if auth and auth.team_id == row.team_id %}style="background-color: var(--purple-soft);"{% endif %}>
+          <td class="mono"><strong>#{{ row.rank }}</strong></td>
+          <td>
+            <strong>{{ row.team_name }}</strong>
+            {% if auth and auth.team_id == row.team_id %}
+              <span class="badge badge-purple" style="margin-left:0.4rem;">Your Team</span>
+            {% endif %}
+          </td>
+          <td>{{ row.solve_count }}</td>
+          <td><strong>{{ row.score }}</strong></td>
+          <td class="mono muted">{{ row.last_score_at|fmt_time if row.last_score_at else "—" }}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="muted">No active teams ranked yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+</div>
+{% endblock %}

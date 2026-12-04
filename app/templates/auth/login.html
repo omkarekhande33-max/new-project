@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Sign In — COOKIES CTF{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 460px; margin: 1.5rem auto;">
+  <h1 class="page-title" style="font-size: 1.45rem;">Sign in to COOKIES CTF</h1>
+  <p class="page-desc mb-2">Individual participant or organizer credentials. One active session per account.</p>
+
+  <div id="login-notice" class="alert" style="display:none;"></div>
+
+  <form id="login-form">
+    <div class="form-group">
+      <label class="form-label" for="email">Email address</label>
+      <input class="form-control" id="email" name="email" type="email" required autocomplete="email">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="password">Password</label>
+      <input class="form-control" id="password" name="password" type="password" required autocomplete="current-password">
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="totp_code">Authenticator MFA Code (if enabled)</label>
+      <input class="form-control mono" id="totp_code" name="totp_code" type="text" inputmode="numeric" maxlength="6" placeholder="123456">
+      <div class="form-help">Required for admin accounts with MFA enabled.</div>
+    </div>
+    <button type="submit" id="login-submit-btn" class="btn btn-primary" style="width:100%;">Sign In</button>
+  </form>
+
+  <p class="muted mt-2" style="font-size: 0.88rem;">
+    Need an individual account? <a href="/register">Register here</a> &bull;
+    <a href="/forgot-password">Account recovery</a>
+  </p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById("login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const submitBtn = document.getElementById("login-submit-btn");
+  const emailEl = document.getElementById("email");
+  const passwordEl = document.getElementById("password");
+  const totpEl = document.getElementById("totp_code");
+  const noticeEl = document.getElementById("login-notice");
+
+  const payload = {
+    email: emailEl.value.trim(),
+    password: passwordEl.value,
+  };
+  const totp = totpEl.value.trim();
+  if (totp) payload.totp_code = totp;
+
+  if (noticeEl) noticeEl.style.display = "none";
+  submitBtn.disabled = true;
+  submitBtn.setAttribute("aria-busy", "true");
+  submitBtn.textContent = "Signing in...";
+
+  try {
+    const res = await CookiesCTF.apiFetch("/api/v1/auth/login", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    if (res.mfa_required) {
+      window.location.href = "/account/devices";
+    } else if (res.user && res.user.roles && res.user.roles.length > 0) {
+      window.location.href = "/admin";
+    } else {
+      window.location.href = "/dashboard";
+    }
+  } catch (err) {
+    CookiesCTF.showNotice("login-notice", "error", err.message);
+    submitBtn.disabled = false;
+    submitBtn.removeAttribute("aria-busy");
+    submitBtn.textContent = "Sign In";
+  }
+});
+</script>
+{% endblock %}

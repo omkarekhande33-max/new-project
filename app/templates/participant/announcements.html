@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Rules &amp; Notices — COOKIES CTF{% endblock %}
+{% block content %}
+<div data-live-section="participant-announcements">
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Announcements, Rules &amp; Privacy Notice</h1>
+    <p class="page-desc">Official event guidance, BYOD rules, AI policy, and log-retention terms.</p>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2 class="card-title">Event Notices</h2>
+    {% for a in announcements %}
+      <div class="card-subtle mt-1">
+        <div class="flex-between">
+          <strong>{{ a.title }}</strong>
+          <span class="badge {% if a.severity == 'urgent' %}badge-crimson{% elif a.severity == 'warning' %}badge-amber{% else %}badge-purple{% endif %}">
+            {{ a.severity|upper }}
+          </span>
+        </div>
+        <p class="mt-1">{{ a.body }}</p>
+        <div class="mono muted">{{ a.created_at|fmt_time }}</div>
+      </div>
+    {% else %}
+      <p class="muted">No announcements published yet.</p>
+    {% endfor %}
+  </div>
+
+  <div class="card">
+    <h2 class="card-title">Competition Rules (v{{ event.rules_version if event else "1.0" }})</h2>
+    <div class="card-subtle mt-1" style="white-space: pre-wrap;">{{ event.rules_markdown if event and event.rules_markdown else "1. Individual accounts only; credential sharing is prohibited.\n2. Team-specific flags must not be shared across teams.\n3. Attacking platform infrastructure or other teams is prohibited.\n4. BYOD offline finals require WebAuthn device enrollment and venue verification." }}</div>
+  </div>
+</div>
+
+<div class="card mt-3">
+  <h2 class="card-title">Participant Privacy, BYOD &amp; Event Policy</h2>
+  <div class="grid grid-2 mt-1">
+    <div class="card-subtle">
+      <strong>Eligibility &amp; Team Size</strong>
+      <p class="muted mt-1">Each participant holds one individual account and belongs to one team (up to {{ event.max_team_size if event else 4 }} members). Top qualifier teams advance to the 3-wave offline final.</p>
+    </div>
+    <div class="card-subtle">
+      <strong>Account &amp; BYOD Device Rules</strong>
+      <p class="muted mt-1">WebAuthn/passkey enrollment supports venue check-in and audit trails (it is not standalone proof of physical presence). Only one active session is allowed per account; remote-access tools are prohibited during supervised finals.</p>
+    </div>
+    <div class="card-subtle">
+      <strong>AI Usage &amp; Scope Policy</strong>
+      <p class="muted mt-1">Follow published stage AI rules. Attack only authorized challenge targets/URLs—never probe platform databases, admin routes, or other teams' environments.</p>
+    </div>
+    <div class="card-subtle">
+      <strong>Flag Format, Scoring &amp; Tie-Breaks</strong>
+      <p class="muted mt-1">Flags use the <span class="mono">COOKIES{...}</span> format and are validated server-side in constant time. {{ event.tie_break_rule if event else "Earliest last solve timestamp breaks ties." }}</p>
+    </div>
+    <div class="card-subtle">
+      <strong>Privacy &amp; Log Retention</strong>
+      <p class="muted mt-1">Only registration identity, device enrollment records, and sanitized security telemetry are collected. Raw flags, passwords, and session secrets are never written to logs. Data is deleted on schedule after the retention period.</p>
+    </div>
+    <div class="card-subtle">
+      <strong>Disputes, Outages &amp; Appeals</strong>
+      <p class="muted mt-1">No team is automatically disqualified on a single alert. Organizers review security events against published rules; outages or wave time extensions are announced officially and logged.</p>
+    </div>
+  </div>
+</div>
+</div>
+{% endblock %}

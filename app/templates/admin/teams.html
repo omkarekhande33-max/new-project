@@ -1,0 +1,202 @@
+{% extends "base.html" %}
+{% block title %}Admin Roster — COOKIES CTF{% endblock %}
+{% block content %}
+{% include "admin/_nav.html" %}
+<div id="roster-notice" class="alert" style="display:none;"></div>
+<div id="reset-token-box" class="alert alert-info" style="display:none;">
+  <strong>Issued Single-Use Recovery Token (share securely with participant):</strong>
+  <div id="reset-token-value" class="mono mt-1" style="word-break:break-all;"></div>
+</div>
+
+<div class="card mb-2">
+  <div class="flex-between">
+    <form method="get" action="/admin/teams" style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
+      <input class="form-control" name="q" value="{{ search_query }}" placeholder="Search teams, usernames, emails..." style="width:280px;">
+      <button type="submit" class="btn btn-outline btn-sm">Search</button>
+      {% if search_query %}<a href="/admin/teams" class="btn btn-outline btn-sm">Clear</a>{% endif %}
+    </form>
+    {% if event %}
+    <button class="btn btn-secondary btn-sm" onclick="selectTopFinalists({{ event.id }})">Select Top 30 Finalists</button>
+    {% endif %}
+  </div>
+</div>
+
+<div class="card mb-2">
+  <h2 class="card-title">Registered Teams ({{ teams|length }})</h2>
+  <div class="table-wrap mt-1">
+    <table>
+      <thead><tr><th>ID</th><th>Team Name</th><th>Captain</th><th>Members</th><th>Score</th><th>Finalist</th><th>Status</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for t in teams %}
+        <tr>
+          <td class="mono">#{{ t.id }}</td>
+          <td><strong>{{ t.name }}</strong></td>
+          <td class="mono">@{{ t.captain_username }}</td>
+          <td>{{ t.member_count }}</td>
+          <td><strong>{{ t.score }}</strong></td>
+          <td>
+            {% if t.qualified_for_final %}
+              <span class="badge badge-sage">Qualified</span>
+            {% else %}
+              <span class="badge badge-neutral">Qualifier</span>
+            {% endif %}
+          </td>
+          <td><span class="badge {% if t.status == 'active' %}badge-sage{% else %}badge-crimson{% endif %}">{{ t.status|upper }}</span></td>
+          <td>
+            <button class="btn btn-outline btn-sm" onclick="toggleFinalist({{ t.id }}, {{ 'false' if t.qualified_for_final else 'true' }})">
+              {{ "Remove Finalist" if t.qualified_for_final else "Mark Finalist" }}
+            </button>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2 class="card-title">Participant &amp; Organizer Accounts ({{ users|length }})</h2>
+  <div class="table-wrap mt-1">
+    <table>
+      <thead><tr><th>User</th><th>Email</th><th>Team</th><th>Roles</th><th>MFA</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>
+        {% for u in users %}
+        {% set uroles = roles_by_user.get(u.id, []) %}
+        <tr>
+          <td><strong>{{ u.display_name }}</strong><br><span class="mono muted">@{{ u.username }}</span></td>
+          <td class="mono">{{ u.email }}</td>
+          <td>{{ u.team_name or "—" }}</td>
+          <td>
+            {% for r in uroles %}<span class="badge badge-purple">{{ r }}</span>{% else %}<span class="muted">participant</span>{% endfor %}
+          </td>
+          <td>{% if u.mfa_enabled %}<span class="badge badge-sage">On</span>{% else %}<span class="badge badge-neutral">Off</span>{% endif %}</td>
+          <td><span id="user-status-{{ u.id }}" class="badge {% if u.status == 'active' %}badge-sage{% else %}badge-crimson{% endif %}">{{ u.status|upper }}</span></td>
+          <td>
+            <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+              {% if u.id != auth.user_id %}
+                {% if u.status == 'active' %}
+                  <button type="button" id="user-status-btn-{{ u.id }}" class="btn btn-danger btn-sm" onclick="setUserStatus({{ u.id }}, 'suspended')">Suspend</button>
+                {% else %}
+                  <button type="button" id="user-status-btn-{{ u.id }}" class="btn btn-outline btn-sm" onclick="setUserStatus({{ u.id }}, 'active')">Restore</button>
+                {% endif %}
+              {% endif %}
+              <button class="btn btn-outline btn-sm" onclick="issueResetToken({{ u.id }})">Recovery Token</button>
+              {% if 'super_admin' in auth.roles %}
+              <button class="btn btn-secondary btn-sm" onclick="manageRoles({{ u.id }}, '{{ uroles|join(',') }}')">Roles</button>
+              {% endif %}
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function setUserStatus(userId, newStatus) {
+  const defaultReason = newStatus === "suspended" ? "Suspended by organizer" : "Restored by organizer";
+  const reason = prompt(`Provide audit reason to mark user #${userId} as ${newStatus}:`, defaultReason);
+  if (reason === null) return;
+  if (reason.trim().length < 3) {
+    CookiesCTF.showNotice("roster-notice", "error", "Audit reason must be at least 3 characters.");
+    return;
+  }
+  try {
+    const res = await CookiesCTF.apiFetch(`/api/v1/admin/users/${userId}/status`, {
+      method: "POST",
+      body: JSON.stringify({ status: newStatus, reason: reason.trim() }),
+    });
+    const badge = document.getElementById(`user-status-${userId}`);
+    if (badge) {
+      badge.textContent = newStatus.toUpperCase();
+      badge.className = `badge ${newStatus === "active" ? "badge-sage" : "badge-crimson"}`;
+    }
+    const btn = document.getElementById(`user-status-btn-${userId}`);
+    if (btn) {
+      if (newStatus === "suspended") {
+        btn.className = "btn btn-outline btn-sm";
+        btn.textContent = "Restore";
+        btn.onclick = () => setUserStatus(userId, "active");
+      } else {
+        btn.className = "btn btn-danger btn-sm";
+        btn.textContent = "Suspend";
+        btn.onclick = () => setUserStatus(userId, "suspended");
+      }
+    }
+    const okMsg = res.message || (newStatus === "suspended" ? "Account suspended successfully." : "Account restored successfully.");
+    CookiesCTF.showNotice("roster-notice", "success", okMsg);
+    const noticeEl = document.getElementById("roster-notice");
+    if (noticeEl) noticeEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (err) {
+    CookiesCTF.showNotice("roster-notice", "error", err.message);
+  }
+}
+
+async function issueResetToken(userId) {
+  const reason = prompt(`Audit reason to issue password recovery token for user #${userId}:`, "Verified participant identity at help desk");
+  if (!reason || reason.trim().length < 5) return;
+  try {
+    const res = await CookiesCTF.apiFetch(`/api/v1/admin/users/${userId}/reset-token`, {
+      method: "POST",
+      body: JSON.stringify({ reason: reason.trim(), expires_hours: 2 }),
+    });
+    document.getElementById("reset-token-value").textContent = `${res.reset_token} (for @${res.username}, expires ${CookiesCTF.formatTime(res.expires_at)})`;
+    document.getElementById("reset-token-box").style.display = "block";
+  } catch (err) {
+    CookiesCTF.showNotice("roster-notice", "error", err.message);
+  }
+}
+
+async function selectTopFinalists(eventId) {
+  const topN = prompt("Select how many top teams advance to the Offline Final?", "30");
+  if (!topN) return;
+  const reason = prompt("Audit reason for finalist selection:", "Top qualifier teams advanced per event rules");
+  if (!reason || reason.trim().length < 5) return;
+  try {
+    await CookiesCTF.apiFetch(`/api/v1/admin/events/${eventId}/select-finalists`, {
+      method: "POST",
+      body: JSON.stringify({ top_n: parseInt(topN, 10), reason: reason.trim() }),
+    });
+    window.location.reload();
+  } catch (err) {
+    CookiesCTF.showNotice("roster-notice", "error", err.message);
+  }
+}
+
+async function toggleFinalist(teamId, qualified) {
+  const reason = prompt(`Audit reason to update finalist status for team #${teamId}:`, "Organizer finalist update");
+  if (!reason || reason.trim().length < 5) return;
+  try {
+    await CookiesCTF.apiFetch(`/api/v1/admin/teams/${teamId}/finalist`, {
+      method: "POST",
+      body: JSON.stringify({ qualified, reason: reason.trim() }),
+    });
+    window.location.reload();
+  } catch (err) {
+    CookiesCTF.showNotice("roster-notice", "error", err.message);
+  }
+}
+
+async function manageRoles(userId, currentCsv) {
+  const input = prompt(
+    "Comma-separated roles (event_manager, challenge_manager, security_admin, score_manager, super_admin):",
+    currentCsv
+  );
+  if (input === null) return;
+  const roles = input.split(",").map(s => s.trim()).filter(Boolean);
+  const reason = prompt("Audit reason for role update:", "Organizer role assignment");
+  if (!reason || reason.trim().length < 5) return;
+  try {
+    await CookiesCTF.apiFetch(`/api/v1/admin/users/${userId}/roles`, {
+      method: "POST",
+      body: JSON.stringify({ roles, reason: reason.trim() }),
+    });
+    window.location.reload();
+  } catch (err) {
+    CookiesCTF.showNotice("roster-notice", "error", err.message);
+  }
+}
+</script>
+{% endblock %}

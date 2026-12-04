@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Challenges — COOKIES CTF{% endblock %}
+{% block content %}
+<div data-live-section="participant-challenges">
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Challenge Waves</h1>
+    <p class="page-desc">Wave availability and sequential unlocks are enforced by server time and verified team solves.</p>
+  </div>
+  {% if auth.team_name %}
+    <span class="badge badge-cocoa">Team: {{ auth.team_name }}</span>
+  {% else %}
+    <a href="/team" class="btn btn-primary btn-sm">Create or Join Team First</a>
+  {% endif %}
+</div>
+
+{% for wave in waves %}
+<section class="mb-2" style="margin-bottom: 2rem;">
+  <div class="flex-between mb-2">
+    <div>
+      <h2 style="margin:0; font-size:1.25rem;">{{ wave.name }}</h2>
+      <span class="muted" style="font-size:0.88rem;">
+        Mode: <strong>{{ wave.mode|title }}</strong> &bull;
+        Server window: <span class="mono">{{ wave.opens_at|fmt_time }}</span> to <span class="mono">{{ wave.closes_at|fmt_time }}</span>
+      </span>
+    </div>
+    <div>
+      {% if wave.status == 'open' %}
+        <span class="badge badge-sage">Open &bull; <span class="mono" data-countdown-target="{{ wave.closes_at }}"></span> remaining</span>
+      {% elif wave.status == 'upcoming' %}
+        <span class="badge badge-amber">Opens in <span class="mono" data-countdown-target="{{ wave.opens_at }}"></span></span>
+      {% else %}
+        <span class="badge badge-neutral">Closed</span>
+      {% endif %}
+    </div>
+  </div>
+
+  {% if wave.challenges %}
+  <div class="grid grid-3">
+    {% for ch in wave.challenges %}
+      {% if ch.solved %}
+      <div class="challenge-flip-wrap"
+           data-challenge-id="{{ ch.id }}"
+           role="button"
+           tabindex="0"
+           aria-label="{{ ch.title }} solved, +{{ ch.points }} points received. Click to show original challenge card."
+           onclick="toggleSolvedCard(this)"
+           onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleSolvedCard(this); }">
+        <div class="challenge-flip-inner">
+          <div class="card challenge-card solved challenge-flip-face challenge-flip-summary">
+            <img src="/static/img/cookies-logo.png" alt="COOKIES CTF Logo" width="56" height="54" style="object-fit:contain;">
+            <div class="solved-points-pill">+{{ ch.points }} pts Received</div>
+            <div style="font-size:0.82rem; font-weight:600; color:#5c3d2e;">Solved</div>
+            <div class="muted" style="font-size:0.78rem;">Click card to view original challenge</div>
+          </div>
+
+          <div class="card challenge-card solved challenge-flip-face challenge-flip-original">
+            <div>
+              <div class="flex-between">
+                <span class="badge badge-cocoa">{{ ch.category }}</span>
+                <span class="badge badge-purple">{{ ch.points }} pts</span>
+              </div>
+              <h3 class="card-title mt-1" style="margin-bottom:0.25rem;">
+                {{ ch.title }}
+              </h3>
+              <div class="muted" style="font-size:0.84rem;">
+                Difficulty: <strong>{{ ch.difficulty }}</strong> &bull; Slot #{{ ch.sort_order }}
+              </div>
+              {% if ch.author_name %}
+              <div class="muted" style="font-size:0.82rem; margin-top:0.2rem;">
+                Author: <strong>{{ ch.author_name }}</strong>
+              </div>
+              {% endif %}
+            </div>
+
+            <div class="flex-between mt-1">
+              <span class="badge badge-sage">Solved</span>
+              <div style="display:flex; align-items:center; gap:0.45rem;">
+                <span class="muted" style="font-size:0.76rem;">Click card to flip</span>
+                <a href="/challenges/{{ ch.id }}" class="btn btn-primary btn-sm" onclick="event.stopPropagation()">Open</a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      {% else %}
+      <div class="card challenge-card {% if not ch.unlocked %}locked{% endif %}">
+        <div>
+          <div class="flex-between">
+            <span class="badge badge-cocoa">{{ ch.category }}</span>
+            <span class="badge badge-purple">{{ ch.points }} pts</span>
+          </div>
+          <h3 class="card-title mt-1" style="margin-bottom:0.25rem;">
+            {{ ch.title }}
+          </h3>
+          <div class="muted" style="font-size:0.84rem;">
+            Difficulty: <strong>{{ ch.difficulty }}</strong> &bull; Slot #{{ ch.sort_order }}
+          </div>
+          {% if ch.author_name %}
+          <div class="muted" style="font-size:0.82rem; margin-top:0.2rem;">
+            Author: <strong>{{ ch.author_name }}</strong>
+          </div>
+          {% endif %}
+        </div>
+
+        <div class="flex-between mt-1">
+          {% if ch.unlocked %}
+            <span class="badge badge-amber">Unlocked</span>
+          {% else %}
+            <span class="badge badge-neutral">Locked</span>
+          {% endif %}
+
+          {% if ch.unlocked %}
+            <a href="/challenges/{{ ch.id }}" class="btn btn-primary btn-sm">Open</a>
+          {% else %}
+            <span class="muted" style="font-size:0.8rem;" title="{{ ch.lock_reason }}">{{ ch.lock_reason }}</span>
+          {% endif %}
+        </div>
+      </div>
+      {% endif %}
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="card-subtle muted">No published challenges in this wave yet.</div>
+  {% endif %}
+</section>
+{% else %}
+<div class="card">No waves configured yet.</div>
+{% endfor %}
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function toggleSolvedCard(el) {
+  el.classList.toggle("show-original");
+}
+</script>
+{% endblock %}

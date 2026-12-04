@@ -1,0 +1,143 @@
+{% extends "base.html" %}
+{% block title %}{{ event.name if event else "COOKIES CTF" }} — Overview{% endblock %}
+{% block content %}
+<div data-live-section="index-main">
+{% if auth and auth.roles %}
+<div class="alert alert-info flex-between">
+  <span><strong>Organizer Session Active:</strong> Manage event settings, waves, challenges, teams, and security logs from the Admin Console.</span>
+  <div style="display:flex; gap:0.45rem; flex-wrap:wrap;">
+    <a href="/admin" class="btn btn-primary btn-sm">Admin Console</a>
+    <a href="/admin/challenges" class="btn btn-outline btn-sm">Challenges</a>
+    <a href="/admin/teams" class="btn btn-outline btn-sm">Teams</a>
+    <a href="/admin/security" class="btn btn-outline btn-sm">Security</a>
+  </div>
+</div>
+{% endif %}
+
+<div class="page-header">
+  <div style="display:flex; align-items:center; gap:1rem;">
+    <img src="/static/img/cookies-logo.png" alt="COOKIES CTF Logo" width="64" height="62" style="object-fit:contain; flex-shrink:0;">
+    <div>
+      <span class="badge badge-purple">{{ event.status|upper if event else "READY" }}</span>
+      <h1 class="page-title mt-1">{{ event.name if event else "COOKIES CTF" }}</h1>
+      <p class="page-desc">{{ event.description if event else "National-level cybersecurity competition." }}</p>
+    </div>
+  </div>
+  <div class="flex-between">
+    {% if auth and auth.roles %}
+      <a href="/admin" class="btn btn-primary">Open Admin Console</a>
+      <a href="/leaderboard" class="btn btn-outline">View Leaderboard</a>
+    {% elif auth %}
+      <a href="/dashboard" class="btn btn-primary">Go to Dashboard</a>
+      <a href="/challenges" class="btn btn-outline">View Challenges</a>
+    {% else %}
+      <a href="/register" class="btn btn-primary">Create Participant Account</a>
+      <a href="/login" class="btn btn-outline">Sign In</a>
+    {% endif %}
+  </div>
+</div>
+
+<div class="grid grid-3 mb-2">
+  <div class="card">
+    <div class="stat-label">Competition Format</div>
+    <div class="stat-value">Qualifier + Final</div>
+    <p class="muted mt-1">5-challenge online qualifier followed by a 3-wave, 40-challenge offline final.</p>
+  </div>
+  <div class="card">
+    <div class="stat-label">Team Policy</div>
+    <div class="stat-value">Up to {{ event.max_team_size if event else 4 }} Members</div>
+    <p class="muted mt-1">Individual accounts only. Single-use team invitations, team-specific flags, and server-side scoring.</p>
+  </div>
+  <div class="card">
+    <div class="stat-label">Leaderboard Integrity</div>
+    <div class="stat-value">{{ "Frozen" if event and event.scoreboard_frozen else "Live" }}</div>
+    <p class="muted mt-1">{{ event.tie_break_rule if event else "Earliest last solve timestamp breaks ties." }}</p>
+  </div>
+</div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2 class="card-title">Competition Waves (Server Time)</h2>
+    {% if waves %}
+      <div class="table-wrap mt-1">
+        <table>
+          <thead>
+            <tr>
+              <th>Wave</th>
+              <th>Mode</th>
+              <th>Status</th>
+              <th>Schedule (UTC)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for w in waves %}
+            <tr>
+              <td><strong>{{ w.name }}</strong><br><span class="muted">{{ w.stage|title }}</span></td>
+              <td><span class="badge badge-cocoa">{{ w.mode|title }}</span></td>
+              <td>
+                {% if w.status == 'open' %}
+                  <span class="badge badge-sage">Open</span>
+                {% elif w.status == 'upcoming' %}
+                  <span class="badge badge-amber">Upcoming</span>
+                {% else %}
+                  <span class="badge badge-neutral">Closed</span>
+                {% endif %}
+              </td>
+              <td class="mono">{{ w.opens_at|fmt_time }}<br>to {{ w.closes_at|fmt_time }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="muted">Waves have not been scheduled yet.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 class="card-title">Latest Announcements</h2>
+    <div id="overview-ann-notice" class="alert mb-2" style="display:none;"></div>
+    {% if announcements %}
+      {% for a in announcements %}
+        <div class="card-subtle mt-1" id="overview-ann-{{ a.id }}">
+          <div class="flex-between">
+            <div>
+              <strong>{{ a.title }}</strong>
+              <span class="badge {% if a.severity == 'urgent' %}badge-crimson{% elif a.severity == 'warning' %}badge-amber{% else %}badge-purple{% endif %}">
+                {{ a.severity|upper }}
+              </span>
+            </div>
+            {% if auth and ('event_manager' in auth.roles or 'super_admin' in auth.roles) %}
+              <button type="button" class="btn btn-danger btn-sm" onclick="removeOverviewAnnouncement({{ a.id }})">Remove</button>
+            {% endif %}
+          </div>
+          <p class="mt-1 mb-2">{{ a.body }}</p>
+          <div class="mono muted">{{ a.created_at|fmt_time }}</div>
+        </div>
+      {% endfor %}
+    {% else %}
+      <p class="muted">No announcements posted yet.</p>
+    {% endif %}
+  </div>
+</div>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if auth and ('event_manager' in auth.roles or 'super_admin' in auth.roles) %}
+<script>
+async function removeOverviewAnnouncement(annId) {
+  if (!confirm("Remove this announcement from the overview?")) return;
+  try {
+    const res = await CookiesCTF.apiFetch(`/api/v1/admin/announcements/${annId}?reason=${encodeURIComponent("Removed from Overview")}`, {
+      method: "DELETE",
+    });
+    const card = document.getElementById(`overview-ann-${annId}`);
+    if (card) card.remove();
+    CookiesCTF.showNotice("overview-ann-notice", "success", res.message || "Announcement removed.");
+  } catch (err) {
+    CookiesCTF.showNotice("overview-ann-notice", "error", err.message);
+  }
+}
+</script>
+{% endif %}
+{% endblock %}

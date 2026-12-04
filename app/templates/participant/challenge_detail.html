@@ -1,0 +1,188 @@
+{% extends "base.html" %}
+{% block title %}{{ challenge.title }} — COOKIES CTF{% endblock %}
+{% block content %}
+<div class="mb-2">
+  <a href="/challenges" class="btn btn-outline btn-sm">&larr; Back to Challenges</a>
+</div>
+
+<div class="grid grid-2" style="grid-template-columns: 2fr 1fr;">
+  <div class="card" data-live-section="challenge-detail-info">
+    <div class="flex-between">
+      <div>
+        <span class="badge badge-cocoa">{{ challenge.category }}</span>
+        <span class="badge badge-purple">{{ challenge.difficulty }}</span>
+        <span class="badge badge-neutral">{{ challenge.wave_name }}</span>
+      </div>
+      <div style="text-align:right;">
+        <div class="stat-value" style="font-size:1.35rem;">{{ challenge.points }} pts</div>
+        {% if challenge.hint_penalty and challenge.hint_penalty > 0 %}
+          <div class="muted" style="font-size:0.76rem;">Base {{ challenge.base_points }} pts &minus; {{ challenge.hint_penalty }} pts hint</div>
+        {% endif %}
+      </div>
+    </div>
+
+    <h1 class="page-title mt-1">{{ challenge.title }}</h1>
+    <p class="muted" style="font-size:0.88rem;">
+      Solved by <strong>{{ challenge.team_solve_count }}</strong> team(s) &bull;
+      Flag mode: <span class="mono">{{ challenge.flag_mode }}</span>
+      {% if challenge.author_name %}&bull; Author: <strong>{{ challenge.author_name }}</strong>{% endif %}
+    </p>
+
+    <div class="card-subtle mt-2" style="white-space: pre-wrap;">{{ challenge.statement }}</div>
+
+    {% if challenge.service_url %}
+    <div class="mt-2">
+      <strong>Target Service:</strong>
+      <a href="{{ challenge.service_url }}" target="_blank" rel="noopener noreferrer" class="mono">{{ challenge.service_url }}</a>
+    </div>
+    {% endif %}
+
+    {% if challenge.files %}
+    <div class="mt-3">
+      <h2 class="card-title">Authorized Artifacts</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Filename</th><th>SHA-256</th><th>Size</th><th>Download</th></tr></thead>
+          <tbody>
+            {% for f in challenge.files %}
+            <tr>
+              <td class="mono">{{ f.filename }}</td>
+              <td class="mono muted">{{ f.checksum[:16] }}...</td>
+              <td>{{ f.size_bytes }} B</td>
+              <td><a class="btn btn-outline btn-sm" href="/api/v1/challenges/{{ challenge.id }}/files/{{ f.id }}">Download</a></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if challenge.hints %}
+    <div class="mt-3">
+      <div class="flex-between">
+        <h2 class="card-title" style="margin-bottom:0;">Hints</h2>
+        <span class="badge badge-amber">Unlocking hints reduces this challenge's points</span>
+      </div>
+      <div id="hint-notice" class="alert mt-1" style="display:none;"></div>
+      {% for h in challenge.hints %}
+      <div class="card-subtle mt-1">
+        <div class="flex-between">
+          <strong>Hint {{ h.number }}</strong>
+          {% if h.unlocked %}
+            <span class="badge badge-sage">Unlocked (-{{ h.cost }} pts on challenge)</span>
+          {% elif challenge.solved %}
+            <span class="badge badge-neutral">Challenge Already Solved</span>
+          {% else %}
+            <button type="button" class="btn btn-secondary btn-sm" onclick="unlockHint({{ challenge.id }}, {{ h.index }}, {{ h.cost }})">
+              Unlock Hint (-{{ h.cost }} pts)
+            </button>
+          {% endif %}
+        </div>
+        {% if h.unlocked %}
+          <p class="mt-1 mb-0" style="white-space:pre-wrap; margin-bottom:0;">{{ h.text }}</p>
+        {% elif challenge.solved %}
+          <p class="muted mt-1 mb-0" style="font-size:0.84rem; margin-bottom:0;">Already solved &mdash; hints cannot be unlocked after solving.</p>
+        {% else %}
+          <p class="muted mt-1 mb-0" style="font-size:0.84rem; margin-bottom:0;">Locked &mdash; unlocking this hint reduces this challenge's reward by {{ h.cost }} points.</p>
+        {% endif %}
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="card" style="align-self:start;">
+    <h2 class="card-title">Submit Flag</h2>
+    {% if challenge.solved %}
+      <div class="alert alert-success">
+        <strong>Solved!</strong> Your team has already received verified points for this challenge.
+      </div>
+    {% else %}
+      <p class="muted" style="font-size:0.88rem;">
+        Flags are validated server-side against your team's allocation. Do not share or test other teams' flags.
+      </p>
+      <div id="submit-notice" class="alert" style="display:none;"></div>
+      <form id="flag-form">
+        <div class="form-group">
+          <label class="form-label" for="flag-input">Flag</label>
+          <input class="form-control mono" id="flag-input" required placeholder="COOKIES{...}" autocomplete="off">
+        </div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Verify &amp; Submit</button>
+      </form>
+    {% endif %}
+
+    {% if recent_submissions %}
+    <div class="mt-3" data-live-section="challenge-submissions">
+      <h3 style="font-size:0.92rem; margin-bottom:0.4rem;">Recent Team Attempts</h3>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>By</th><th>Outcome</th><th>UTC</th></tr></thead>
+          <tbody>
+            {% for s in recent_submissions %}
+            <tr>
+              <td class="mono">@{{ s.username }}</td>
+              <td>
+                <span class="badge {% if s.outcome == 'accepted' %}badge-sage{% elif s.outcome == 'duplicate' %}badge-amber{% else %}badge-neutral{% endif %}">
+                  {{ s.outcome }}
+                </span>
+              </td>
+              <td class="mono muted">{{ s.submitted_at|fmt_time }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+const flagForm = document.getElementById("flag-form");
+if (flagForm) {
+  flagForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    try {
+      const res = await CookiesCTF.apiFetch("/api/v1/submissions", {
+        method: "POST",
+        body: JSON.stringify({
+          challenge_id: {{ challenge.id }},
+          flag: document.getElementById("flag-input").value.trim(),
+        }),
+      });
+      if (res.accepted) {
+        CookiesCTF.showNotice("submit-notice", "success", res.message);
+        setTimeout(() => window.location.reload(), 900);
+      } else {
+        CookiesCTF.showNotice("submit-notice", "error", res.message);
+      }
+    } catch (err) {
+      CookiesCTF.showNotice("submit-notice", "error", err.message);
+    }
+  });
+}
+
+async function unlockHint(challengeId, hintIndex, cost) {
+  if (!confirm(`Unlock Hint #${hintIndex + 1}? This challenge's points will be reduced by ${cost} points.`)) {
+    return;
+  }
+  try {
+    const res = await CookiesCTF.apiFetch(`/api/v1/challenges/${challengeId}/hints/${hintIndex}/unlock`, {
+      method: "POST",
+      body: "{}",
+    });
+    if (typeof CookiesCTF.refreshLiveNow === "function") {
+      await CookiesCTF.refreshLiveNow({ forceSection: true });
+    } else {
+      window.location.reload();
+      return;
+    }
+    CookiesCTF.showNotice("hint-notice", "success", res.message || `Hint #${hintIndex + 1} unlocked (-${cost} pts).`);
+  } catch (err) {
+    CookiesCTF.showNotice("hint-notice", "error", err.message);
+  }
+}
+</script>
+{% endblock %}

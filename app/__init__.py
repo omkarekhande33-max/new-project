@@ -1,0 +1,1 @@
+"""COOKIES CTF Platform Package."""

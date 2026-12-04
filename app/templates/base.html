@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if auth %}
+  <meta name="csrf-token" content="{{ auth.csrf_token }}">
+  {% endif %}
+  <title>{% block title %}COOKIES CTF{% endblock %}</title>
+  <link rel="icon" type="image/png" href="/static/img/cookies-logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Michroma&display=swap">
+  <link rel="stylesheet" href="/static/css/cookies.css?v=20261204">
+</head>
+<body data-server-utc="{{ server_time_utc }}"
+      data-user-id="{{ auth.user_id if auth else '' }}"
+      data-user-status="{{ auth.status if auth else '' }}"
+      data-is-admin="{{ 'true' if (auth and auth.roles) else 'false' }}"
+      data-page-tab="{{ admin_tab if admin_tab is defined else active_nav }}"
+      data-live-enabled="true">
+  <header class="site-header" data-live-section="header-nav">
+    <div class="container header-inner">
+      <a href="/" class="brand">
+        <img src="/static/img/cookies-logo.png" alt="COOKIES CTF Logo" class="brand-logo" width="38" height="37">
+        <span>
+          COOKIES CTF
+          <span class="brand-subtitle">National Level Competition</span>
+        </span>
+      </a>
+
+      <nav class="nav-links">
+        <a href="/overview" class="nav-link {% if active_nav == 'home' %}active{% endif %}">Overview</a>
+        {% if auth and auth.status != 'active' %}
+        <a href="/dashboard" class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}">Dashboard (Frozen)</a>
+        <a href="/leaderboard" class="nav-link {% if active_nav == 'leaderboard' %}active{% endif %}">Leaderboard</a>
+        <a href="/announcements" class="nav-link {% if active_nav == 'announcements' %}active{% endif %}">Rules &amp; Notices</a>
+        {% elif auth and auth.roles %}
+        <a href="/admin" class="nav-link admin-link {% if active_nav == 'admin' %}active{% endif %}">Admin Console</a>
+        <a href="/leaderboard" class="nav-link {% if active_nav == 'leaderboard' %}active{% endif %}">Leaderboard</a>
+        <a href="/announcements" class="nav-link {% if active_nav == 'announcements' %}active{% endif %}">Rules &amp; Notices</a>
+        <a href="/account/devices" class="nav-link {% if active_nav == 'devices' %}active{% endif %}">MFA &amp; Security</a>
+        <a href="/admin/support" class="nav-link {% if active_nav == 'admin' and admin_tab == 'support' %}active{% endif %}">Support Desk</a>
+        {% elif auth %}
+        <a href="/dashboard" class="nav-link {% if active_nav == 'dashboard' %}active{% endif %}">Dashboard</a>
+        <a href="/challenges" class="nav-link {% if active_nav == 'challenges' %}active{% endif %}">Challenges</a>
+        <a href="/team" class="nav-link {% if active_nav == 'team' %}active{% endif %}">Team</a>
+        <a href="/leaderboard" class="nav-link {% if active_nav == 'leaderboard' %}active{% endif %}">Leaderboard</a>
+        <a href="/announcements" class="nav-link {% if active_nav == 'announcements' %}active{% endif %}">Rules &amp; Notices</a>
+        <a href="/account/devices" class="nav-link {% if active_nav == 'devices' %}active{% endif %}">Devices &amp; MFA</a>
+        <a href="/support" class="nav-link {% if active_nav == 'support' %}active{% endif %}">Help &amp; Support</a>
+        {% else %}
+        <a href="/leaderboard" class="nav-link {% if active_nav == 'leaderboard' %}active{% endif %}">Leaderboard</a>
+        <a href="/announcements" class="nav-link {% if active_nav == 'announcements' %}active{% endif %}">Rules &amp; Notices</a>
+        {% endif %}
+      </nav>
+
+      <div class="nav-actions">
+        {% if auth %}
+          <span class="badge badge-cocoa">{{ auth.display_name }}</span>
+          {% if auth.status != 'active' %}
+            <span class="badge badge-crimson">SUSPENDED</span>
+          {% endif %}
+          <button type="button" class="btn btn-outline btn-sm" onclick="CookiesCTF.logout()">Sign out</button>
+        {% else %}
+          <a href="/login" class="btn btn-outline btn-sm">Sign in</a>
+          <a href="/register" class="btn btn-primary btn-sm">Register</a>
+        {% endif %}
+      </div>
+    </div>
+  </header>
+
+  <main class="main-content">
+    <div class="container">
+      {% block content %}{% endblock %}
+    </div>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container flex-between">
+      <span>COOKIES CTF Platform &bull; Server-authoritative timing &amp; team-specific flags</span>
+      <span class="mono" data-live-section="server-time">Server Time: {{ server_time_utc|fmt_time }}</span>
+    </div>
+  </footer>
+
+  <div id="live-toast"
+       role="status"
+       aria-live="polite"
+       style="position:fixed; right:1.25rem; bottom:1.25rem; z-index:90; display:none; max-width:340px; padding:0.75rem 1rem; border-radius:8px; background:#422a1e; color:#ffffff; box-shadow:0 6px 20px rgba(35,31,32,0.2); font-size:0.88rem; font-weight:600;"></div>
+
+  <div id="live-popup-modal"
+       role="dialog"
+       aria-modal="true"
+       style="position:fixed; inset:0; z-index:120; display:none; align-items:center; justify-content:center; padding:1rem; background:rgba(35,31,32,0.52);">
+    <div class="card" style="max-width:460px; width:100%; border:2px solid var(--cocoa); box-shadow:0 16px 40px rgba(35,31,32,0.25);">
+      <div class="flex-between mb-1">
+        <span id="live-popup-badge" class="badge badge-purple">NEW MESSAGE</span>
+        <button type="button" class="btn btn-outline btn-sm" onclick="CookiesCTF.closePopup()">Close</button>
+      </div>
+      <h2 id="live-popup-title" class="card-title mt-1" style="font-size:1.15rem;">Notification</h2>
+      <p id="live-popup-body" class="mt-1 mb-2" style="white-space:pre-wrap;"></p>
+      <div class="flex-between" style="justify-content:flex-end;">
+        <a id="live-popup-link" href="/support" class="btn btn-primary btn-sm">Open Support</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="/static/js/app.js?v=20261204"></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

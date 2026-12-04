@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Register — COOKIES CTF{% endblock %}
+{% block content %}
+<div class="card" style="max-width: 520px; margin: 1.5rem auto;">
+  <h1 class="page-title" style="font-size: 1.45rem;">Create Individual Account</h1>
+  <p class="page-desc mb-2">Every competitor must have an individual account. Do not share credentials.</p>
+
+  <div class="alert alert-info">
+    <strong>Privacy &amp; BYOD Notice:</strong> Registration collects only your email, username, display name,
+    device enrollment records, and session audit telemetry needed for competition integrity.
+  </div>
+
+  <div id="register-notice" class="alert" style="display:none;"></div>
+
+  <form id="register-form">
+    <div class="form-group">
+      <label class="form-label" for="email">Email address</label>
+      <input class="form-control" id="email" type="email" required>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="username">Username</label>
+      <input class="form-control" id="username" type="text" pattern="[a-zA-Z0-9_-]{3,32}" required>
+      <div class="form-help">3-32 characters: letters, numbers, underscores, hyphens.</div>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="display_name">Display Name</label>
+      <input class="form-control" id="display_name" type="text" minlength="2" maxlength="64" required>
+    </div>
+    <div class="form-group">
+      <label class="form-label" for="password">Password</label>
+      <input class="form-control" id="password" type="password" minlength="10" required>
+      <div class="form-help">Minimum 10 characters.</div>
+    </div>
+    <div class="form-group">
+      <label style="display:flex; gap:0.5rem; align-items:flex-start; font-size:0.88rem;">
+        <input type="checkbox" id="accept_rules" checked required style="margin-top:0.2rem;">
+        <span>I agree to the COOKIES CTF competition rules, AI usage policy, and BYOD supervision notice.</span>
+      </label>
+    </div>
+    <button type="submit" class="btn btn-primary" style="width:100%;">Register Account</button>
+  </form>
+
+  <p class="muted mt-2" style="font-size: 0.88rem;">
+    Already registered? <a href="/login">Sign in</a>.
+  </p>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById("register-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  try {
+    const res = await CookiesCTF.apiFetch("/api/v1/auth/register", {
+      method: "POST",
+      body: JSON.stringify({
+        email: document.getElementById("email").value.trim(),
+        username: document.getElementById("username").value.trim(),
+        display_name: document.getElementById("display_name").value.trim(),
+        password: document.getElementById("password").value,
+        accept_rules: document.getElementById("accept_rules").checked,
+      }),
+    });
+    CookiesCTF.showNotice("register-notice", "success", res.message + " Redirecting to sign in...");
+    setTimeout(() => window.location.href = "/login", 1000);
+  } catch (err) {
+    CookiesCTF.showNotice("register-notice", "error", err.message);
+  }
+});
+</script>
+{% endblock %}

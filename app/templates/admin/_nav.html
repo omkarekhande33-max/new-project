@@ -1,0 +1,31 @@
+<div class="page-header">
+  <div>
+    <h1 class="page-title">Organizer Admin Console</h1>
+    <p class="page-desc">
+      Active roles:
+      {% for role in auth.roles|sort %}
+        <span class="badge badge-purple">{{ role }}</span>
+      {% endfor %}
+    </p>
+  </div>
+  <a href="/api/v1/admin/export/standings.csv" class="btn btn-outline btn-sm">Export Standings CSV</a>
+</div>
+
+<div class="admin-tabs">
+  <a href="/admin" class="admin-tab {% if admin_tab == 'overview' %}active{% endif %}">Overview &amp; Event</a>
+  <a href="/admin/waves" class="admin-tab {% if admin_tab == 'waves' %}active{% endif %}">Waves</a>
+  <a href="/admin/challenges" class="admin-tab {% if admin_tab == 'challenges' %}active{% endif %}">Challenges &amp; Flags</a>
+  <a href="/admin/teams" class="admin-tab {% if admin_tab == 'teams' %}active{% endif %}">Teams &amp; Roster</a>
+  <a href="/admin/scoring" class="admin-tab {% if admin_tab == 'scoring' %}active{% endif %}">Score Audit</a>
+  <a href="/admin/security" class="admin-tab {% if admin_tab == 'security' %}active{% endif %}">Security Events</a>
+  <a href="/admin/devices" class="admin-tab {% if admin_tab == 'devices' %}active{% endif %}">Devices &amp; Sessions</a>
+  <a href="/admin/audit" class="admin-tab {% if admin_tab == 'audit' %}active{% endif %}">Audit Logs &amp; Health</a>
+  <a href="/admin/support" class="admin-tab {% if admin_tab == 'support' %}active{% endif %}">Support Desk</a>
+</div>
+
+{% if auth.mfa_enabled and not auth.mfa_verified %}
+<div class="alert alert-warning">
+  <strong>Admin MFA Step-up Required:</strong> Your account has MFA enabled. Verify your 6-digit code in
+  <a href="/account/devices">Devices &amp; MFA</a> before performing admin mutations.
+</div>
+{% endif %}

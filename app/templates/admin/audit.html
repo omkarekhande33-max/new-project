@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}Admin Audit Logs &amp; Health — COOKIES CTF{% endblock %}
+{% block content %}
+{% include "admin/_nav.html" %}
+
+<div class="grid grid-4 mb-2">
+  <div class="card">
+    <div class="stat-label">Application Health</div>
+    <div class="stat-value">
+      <span class="badge {% if health.status == 'HEALTHY' %}badge-sage{% else %}badge-crimson{% endif %}">{{ health.status }}</span>
+    </div>
+    <p class="muted mt-1">{{ health.database_engine }} &bull; Storage {{ "Ready" if health.storage_ready else "Missing" }}</p>
+  </div>
+  <div class="card">
+    <div class="stat-label">Active Sessions</div>
+    <div class="stat-value">{{ health.active_sessions }}</div>
+    <p class="muted mt-1">Current non-revoked sessions</p>
+  </div>
+  <div class="card">
+    <div class="stat-label">Submissions / Solves</div>
+    <div class="stat-value">{{ health.solves }} / {{ health.submissions }}</div>
+    <p class="muted mt-1">Verified solves vs total attempts</p>
+  </div>
+  <div class="card">
+    <div class="stat-label">Secret Hygiene</div>
+    <div class="stat-value" style="font-size:1.25rem;">Externalized</div>
+    <p class="muted mt-1">Flag HMAC &amp; session keys outside DB; {{ audit_logs|length }} audit rows</p>
+  </div>
+</div>
+
+<div class="card">
+  <h2 class="card-title">Administrative &amp; Sensitive Action Audit Log</h2>
+  <div class="table-wrap mt-1">
+    <table>
+      <thead><tr><th>Time (UTC)</th><th>Actor</th><th>Action</th><th>Target</th><th>Reason</th><th>Details</th></tr></thead>
+      <tbody>
+        {% for l in audit_logs %}
+        <tr>
+          <td class="mono muted">{{ l.created_at|fmt_time }}</td>
+          <td class="mono">{{ l.actor_username or "system" }}</td>
+          <td><span class="badge badge-cocoa">{{ l.action }}</span></td>
+          <td class="mono">{{ l.target_type }}:{{ l.target_id }}</td>
+          <td>{{ l.reason }}</td>
+          <td class="mono muted">{{ l.metadata_json }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

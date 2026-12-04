@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Admin Devices &amp; Sessions — COOKIES CTF{% endblock %}
+{% block content %}
+{% include "admin/_nav.html" %}
+<div id="dev-admin-notice" class="alert" style="display:none;"></div>
+
+<div class="card mb-2">
+  <h2 class="card-title">Participant Device Enrollments &amp; Reset Requests</h2>
+  <div class="table-wrap mt-1">
+    <table>
+      <thead><tr><th>User</th><th>Device Label</th><th>Status</th><th>Reset Reason</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for d in devices %}
+        <tr>
+          <td><strong>{{ d.username }}</strong><br><span class="mono muted">{{ d.email }}</span></td>
+          <td>{{ d.label }}<br><span class="mono muted">{{ d.attestation_type }}</span></td>
+          <td>
+            <span class="badge {% if d.status == 'approved' %}badge-sage{% elif d.status == 'revoked' %}badge-crimson{% else %}badge-amber{% endif %}">
+              {{ d.status|upper }}
+            </span>
+          </td>
+          <td>{{ d.reset_reason or "—" }}</td>
+          <td>
+            {% if d.status != 'approved' %}
+              <button class="btn btn-primary btn-sm" onclick="decideDevice({{ d.id }}, 'approve')">Approve</button>
+            {% endif %}
+            {% if d.status != 'revoked' %}
+              <button class="btn btn-danger btn-sm" onclick="decideDevice({{ d.id }}, 'revoke')">Revoke</button>
+            {% endif %}
+          </td>
+        </tr>
+        {% else %}
+        <tr><td colspan="5" class="muted">No device enrollments recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <h2 class="card-title">Active Sessions</h2>
+  <div class="table-wrap mt-1">
+    <table>
+      <thead><tr><th>ID</th><th>User</th><th>Last Seen (UTC)</th><th>MFA</th><th>User Agent</th><th>Action</th></tr></thead>
+      <tbody>
+        {% for s in active_sessions %}
+        <tr>
+          <td class="mono">#{{ s.id }}</td>
+          <td class="mono">{{ s.username }}</td>
+          <td class="mono muted">{{ s.last_seen_at|fmt_time }}</td>
+          <td>{% if s.mfa_verified %}<span class="badge badge-sage">Yes</span>{% else %}<span class="badge badge-neutral">No</span>{% endif %}</td>
+          <td class="mono muted">{{ s.user_agent_summary }}</td>
+          <td><button class="btn btn-danger btn-sm" onclick="revokeSession({{ s.id }})">Revoke</button></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+async function decideDevice(deviceId, decision) {
+  const reason = prompt(`Audit reason to ${decision} device #${deviceId}:`, `Organizer ${decision}d after venue check`);
+  if (!reason) return;
+  try {
+    await CookiesCTF.apiFetch(`/api/v1/admin/devices/${deviceId}/decision`, {
+      method: "POST",
+      body: JSON.stringify({ decision, reason: reason.trim() }),
+    });
+    window.location.reload();
+  } catch (err) {
+    CookiesCTF.showNotice("dev-admin-notice", "error", err.message);
+  }
+}
+
+async function revokeSession(sessionId) {
+  const reason = prompt(`Reason to revoke session #${sessionId}:`, "Organizer session revocation");
+  if (!reason) return;
+  try {
+    await CookiesCTF.apiFetch(`/api/v1/admin/sessions/${sessionId}/revoke?reason=${encodeURIComponent(reason)}`, {
+      method: "POST",
+      body: "{}",
+    });
+    window.location.reload();
+  } catch (err) {
+    CookiesCTF.showNotice("dev-admin-notice", "error", err.message);
+  }
+}
+</script>
+{% endblock %}

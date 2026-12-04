@@ -1,0 +1,9 @@
+[project]
+name = "cookies-ctf"
+version = "1.0.0"
+description = "COOKIES CTF Competition Platform"
+requires-python = ">=3.12"
+
+[tool.pyrefly]
+project-includes = ["app", "tests", "run.py"]
+search-path = ["."]
