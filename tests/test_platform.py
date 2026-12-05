@@ -1387,8 +1387,11 @@ class PlatformIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(pg_res.rowcount, 1)
 
-        # Captain sees Delete Team on /team & /dashboard; non-captain member does NOT and gets 403 on DELETE
-        self.assertIn("CookiesCTF.deleteMyTeam(", cap_sess.get("/team").text)
+        # Captain sees Delete Team & Copy Token on /team, Delete Team on /dashboard; non-captain member does NOT and gets 403 on DELETE
+        cap_team_html = cap_sess.get("/team").text
+        self.assertIn("CookiesCTF.deleteMyTeam(", cap_team_html)
+        self.assertIn("copyInviteToken()", cap_team_html)
+        self.assertIn('id="copy-invite-token-btn"', cap_team_html)
         self.assertIn("CookiesCTF.deleteMyTeam(", cap_sess.get("/dashboard").text)
         self.assertNotIn("CookiesCTF.deleteMyTeam(", mem_sess.get("/team").text)
         self.assertNotIn("CookiesCTF.deleteMyTeam(", mem_sess.get("/dashboard").text)

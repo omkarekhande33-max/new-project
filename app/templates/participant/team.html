@@ -86,7 +86,10 @@
       <p class="muted">Generate a single-use expiring token to share securely with a teammate.</p>
       <button class="btn btn-primary mt-1" onclick="generateInvite({{ team.id }})">Generate Invite Token (24h)</button>
       <div id="generated-invite-box" class="alert alert-success mt-2" style="display:none;">
-        <div><strong>Single-use token (copy now, shown once):</strong></div>
+        <div class="flex-between" style="gap:0.5rem;">
+          <strong>Single-use token (copy now, shown once):</strong>
+          <button type="button" id="copy-invite-token-btn" class="btn btn-outline btn-sm" onclick="copyInviteToken()">Copy Token</button>
+        </div>
         <div id="generated-invite-token" class="mono mt-1" style="word-break:break-all;"></div>
       </div>
 
@@ -159,9 +162,52 @@ async function generateInvite(teamId) {
       body: JSON.stringify({ expires_hours: 24 }),
     });
     document.getElementById("generated-invite-token").textContent = res.invite_token;
+    const copyBtn = document.getElementById("copy-invite-token-btn");
+    if (copyBtn) copyBtn.textContent = "Copy Token";
     document.getElementById("generated-invite-box").style.display = "block";
   } catch (err) {
     CookiesCTF.showNotice("team-notice", "error", err.message);
+  }
+}
+
+async function copyInviteToken() {
+  const tokenEl = document.getElementById("generated-invite-token");
+  const copyBtn = document.getElementById("copy-invite-token-btn");
+  const token = tokenEl ? tokenEl.textContent.trim() : "";
+  if (!token) return;
+  let copied = false;
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(token);
+      copied = true;
+    } catch (_e) {
+      copied = false;
+    }
+  }
+  if (!copied) {
+    const tmp = document.createElement("textarea");
+    tmp.value = token;
+    tmp.setAttribute("readonly", "");
+    tmp.style.position = "fixed";
+    tmp.style.opacity = "0";
+    document.body.appendChild(tmp);
+    tmp.select();
+    try {
+      copied = document.execCommand("copy");
+    } catch (_e) {
+      copied = false;
+    }
+    document.body.removeChild(tmp);
+  }
+  if (copied) {
+    if (copyBtn) {
+      copyBtn.textContent = "Copied!";
+      setTimeout(() => {
+        copyBtn.textContent = "Copy Token";
+      }, 2000);
+    }
+  } else {
+    CookiesCTF.showNotice("team-notice", "error", "Could not copy automatically. Please select and copy the token manually.");
   }
 }
 
