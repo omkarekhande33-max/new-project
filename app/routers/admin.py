@@ -39,6 +39,7 @@ from app.schemas import (
 )
 from app.security import compute_flag_digest, generate_opaque_token, hash_password, hash_token
 from app.routers.support import purge_expired_support_messages
+from app.services.email_service import send_participant_credentials_email
 from app.services.flag_service import allocate_flags_for_all_teams, allocate_team_flag
 from app.services.live_sync import publish_live_update
 from app.services.participant_service import (
@@ -1254,6 +1255,33 @@ def admin_list_verified_emails(
     return {"participants": participants}
 
 
+def _dispatch_participant_email(
+    *,
+    actor_id: int,
+    user_id: int,
+    participant_name: str,
+    participant_email: str,
+    password: str,
+) -> dict[str, Any]:
+    delivery = send_participant_credentials_email(
+        participant_name=participant_name,
+        participant_email=participant_email,
+        password=password,
+    )
+    if delivery["status"] in {"sent", "failed"}:
+        with db_session(immediate=True) as conn:
+            record_audit_log(
+                conn,
+                actor_id=actor_id,
+                action="verified_participant_email_sent" if delivery["sent"] else "verified_participant_email_failed",
+                target_type="user",
+                target_id=user_id,
+                reason=f"Email delivery via {delivery['provider']}: {delivery['status']}",
+                metadata={"email": participant_email, "error": delivery["error"]},
+            )
+    return delivery
+
+
 @router.post("/verified-emails", status_code=status.HTTP_201_CREATED)
 def admin_register_verified_email(
     payload: AdminVerifiedParticipantCreateRequest,
@@ -1273,13 +1301,43 @@ def admin_register_verified_email(
     except ParticipantError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
+    email_sent = False
+    email_status = "skipped"
+    email_error = ""
+    email_preview = ""
+    if payload.send_email:
+        delivery = _dispatch_participant_email(
+            actor_id=ctx.user_id,
+            user_id=int(created["id"]),
+            participant_name=str(created["display_name"]),
+            participant_email=str(created["email"]),
+            password=payload.password,
+        )
+        email_sent = bool(delivery["sent"])
+        email_status = str(delivery["status"])
+        email_error = str(delivery["error"])
+        email_preview = str(delivery["body"])
+
+    if email_sent:
+        msg = f"Participant '{created['email']}' registered and credentials email sent."
+    elif payload.send_email and email_status == "not_configured":
+        msg = f"Participant '{created['email']}' registered. SMTP is not configured on the server yet; copy the credentials email below."
+    elif payload.send_email:
+        msg = f"Participant '{created['email']}' registered, but sending email failed: {email_error}"
+    else:
+        msg = f"Participant '{created['email']}' registered successfully."
+
     publish_live_update("teams", message=f"Verified participant registered: {created['email']}")
     return {
         "user_id": created["id"],
         "email": created["email"],
         "username": created["username"],
         "display_name": created["display_name"],
-        "message": f"Participant '{created['email']}' registered successfully.",
+        "email_sent": email_sent,
+        "email_status": email_status,
+        "email_error": email_error,
+        "email_preview": email_preview,
+        "message": msg,
     }
 
 
@@ -1292,7 +1350,10 @@ def admin_update_verified_participant_password(
 ) -> dict[str, object]:
     pw_hash = hash_password(payload.password)
     with db_session(immediate=True) as conn:
-        user = conn.execute("SELECT id, email FROM users WHERE id = ?", (user_id,)).fetchone()
+        user = conn.execute(
+            "SELECT id, email, display_name FROM users WHERE id = ?",
+            (user_id,),
+        ).fetchone()
         if user is None:
             raise HTTPException(status_code=404, detail="Participant not found.")
         has_admin = conn.execute("SELECT 1 FROM admin_roles WHERE user_id = ?", (user_id,)).fetchone()
@@ -1308,7 +1369,40 @@ def admin_update_verified_participant_password(
             reason=payload.reason,
             metadata={"email": user["email"]},
         )
-    return {"message": f"Password updated for '{user['email']}'.", "user_id": user_id}
+
+    email_sent = False
+    email_status = "skipped"
+    email_error = ""
+    email_preview = ""
+    if payload.send_email:
+        delivery = _dispatch_participant_email(
+            actor_id=ctx.user_id,
+            user_id=user_id,
+            participant_name=str(user["display_name"]),
+            participant_email=str(user["email"]),
+            password=payload.password,
+        )
+        email_sent = bool(delivery["sent"])
+        email_status = str(delivery["status"])
+        email_error = str(delivery["error"])
+        email_preview = str(delivery["body"])
+
+    msg = f"Password updated for '{user['email']}'."
+    if email_sent:
+        msg = f"Password updated and credentials email sent to '{user['email']}'."
+    elif payload.send_email and email_status == "not_configured":
+        msg = f"Password updated for '{user['email']}'. SMTP is not configured; copy the credentials email below."
+    elif payload.send_email:
+        msg = f"Password updated for '{user['email']}', but sending email failed: {email_error}"
+
+    return {
+        "message": msg,
+        "user_id": user_id,
+        "email_sent": email_sent,
+        "email_status": email_status,
+        "email_error": email_error,
+        "email_preview": email_preview,
+    }
 
 
 @router.delete("/verified-emails/{user_id}")

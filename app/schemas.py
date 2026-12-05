@@ -259,6 +259,7 @@ class AdminVerifiedParticipantCreateRequest(StrictModel):
     password: str = Field(min_length=6, max_length=128)
     display_name: str | None = Field(default=None, max_length=64)
     username: str | None = Field(default=None, max_length=32)
+    send_email: bool = True
 
     @field_validator("email")
     @classmethod
@@ -292,3 +293,4 @@ class AdminVerifiedParticipantCreateRequest(StrictModel):
 class AdminVerifiedParticipantPasswordRequest(StrictModel):
     password: str = Field(min_length=6, max_length=128)
     reason: str = Field(default="Password updated by organizer", min_length=3, max_length=300)
+    send_email: bool = True

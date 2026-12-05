@@ -1402,7 +1402,7 @@ class PlatformIntegrationTests(unittest.TestCase):
         self.assertEqual(r_adm_del.status_code, 200, r_adm_del.text)
         self.assertNotIn("AdminTarget Squad", admin_ok.get("/admin/teams").text)
 
-        # Enter Verified Mail: update participant password, verify login works, remove participant, verify login blocked
+        # Enter Verified Mail: update participant password, verify email preview & mocked SMTP delivery, remove participant
         mem_uid = verified_ids["mem_del@cookiesctf.local"]
         r_vp_pw = admin_ok.post(
             f"/api/v1/admin/verified-emails/{mem_uid}/password",
@@ -1410,7 +1410,71 @@ class PlatformIntegrationTests(unittest.TestCase):
             json={"password": "UpdatedPass#2026!", "reason": "Verified email password reset test"},
         )
         self.assertEqual(r_vp_pw.status_code, 200, r_vp_pw.text)
+        preview = r_vp_pw.json()["email_preview"]
+        self.assertIn("Welcome to COOKIES CTF! \U0001f36a", preview)
+        self.assertIn("Login URL: https://new-project-ocxm.onrender.com", preview)
+        self.assertIn("Email: mem_del@cookiesctf.local", preview)
+        self.assertIn("Password: UpdatedPass#2026!", preview)
+        self.assertIn("Break the Code. Capture the Flag.", preview)
         self._login_session("mem_del@cookiesctf.local", "UpdatedPass#2026!")
+
+        from unittest.mock import patch
+
+        sent_messages: list[Any] = []
+
+        class _FakeSmtp:
+            def __init__(self, *_a: Any, **_kw: Any) -> None:
+                pass
+
+            def __enter__(self) -> "_FakeSmtp":
+                return self
+
+            def __exit__(self, *_a: Any) -> None:
+                return None
+
+            def ehlo(self) -> None:
+                pass
+
+            def starttls(self, *_a: Any, **_kw: Any) -> None:
+                pass
+
+            def login(self, *_a: Any, **_kw: Any) -> None:
+                pass
+
+            def send_message(self, msg: Any) -> None:
+                sent_messages.append(msg)
+
+        with patch.dict(
+            os.environ,
+            {
+                "COOKIES_SMTP_HOST": "smtp.example.org",
+                "COOKIES_SMTP_PORT": "587",
+                "COOKIES_SMTP_USERNAME": "noreply@example.org",
+                "COOKIES_SMTP_PASSWORD": "app-password-secret",
+                "COOKIES_SMTP_FROM_EMAIL": "noreply@example.org",
+            },
+            clear=False,
+        ), patch("app.services.email_service.smtplib.SMTP", _FakeSmtp):
+            r_smtp_reg = admin_ok.post(
+                "/api/v1/admin/verified-emails",
+                headers={"X-CSRF-Token": ok_csrf},
+                json={
+                    "email": "mailer_test@cookiesctf.local",
+                    "display_name": "Mailer Player",
+                    "password": "MailPass#2026!",
+                    "send_email": True,
+                },
+            )
+        self.assertEqual(r_smtp_reg.status_code, 201, r_smtp_reg.text)
+        self.assertTrue(r_smtp_reg.json()["email_sent"])
+        self.assertEqual(r_smtp_reg.json()["email_status"], "sent")
+        self.assertEqual(len(sent_messages), 1)
+        self.assertEqual(sent_messages[0]["To"], "mailer_test@cookiesctf.local")
+        body_text = sent_messages[0].get_content()
+        self.assertIn("Hello Mailer Player,", body_text)
+        self.assertIn("Login URL: https://new-project-ocxm.onrender.com", body_text)
+        self.assertIn("Email: mailer_test@cookiesctf.local", body_text)
+        self.assertIn("Password: MailPass#2026!", body_text)
 
         r_vp_del = admin_ok.delete(
             f"/api/v1/admin/verified-emails/{mem_uid}",

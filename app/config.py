@@ -63,6 +63,15 @@ class Settings:
     webauthn_rp_name: str = os.getenv("COOKIES_WEBAUTHN_RP_NAME", "COOKIES CTF")
     webauthn_origin: str = os.getenv("COOKIES_WEBAUTHN_ORIGIN", "http://localhost:8000")
     flag_prefix: str = os.getenv("COOKIES_FLAG_PREFIX", "COOKIES")
+    public_url: str = os.getenv("COOKIES_PUBLIC_URL", "https://new-project-ocxm.onrender.com").rstrip("/")
+    smtp_host: str = os.getenv("COOKIES_SMTP_HOST", "")
+    smtp_port: int = int(os.getenv("COOKIES_SMTP_PORT", "587"))
+    smtp_username: str = os.getenv("COOKIES_SMTP_USERNAME", "")
+    smtp_password: str = os.getenv("COOKIES_SMTP_PASSWORD", "")
+    smtp_from_email: str = os.getenv("COOKIES_SMTP_FROM_EMAIL", "")
+    smtp_from_name: str = os.getenv("COOKIES_SMTP_FROM_NAME", "COOKIES CTF Team")
+    smtp_use_tls: bool = _env_bool("COOKIES_SMTP_USE_TLS", True)
+    resend_api_key: str = os.getenv("COOKIES_RESEND_API_KEY", os.getenv("RESEND_API_KEY", ""))
 
 
 def load_settings() -> Settings:
@@ -119,6 +128,15 @@ def load_settings() -> Settings:
         webauthn_rp_name=settings.webauthn_rp_name,
         webauthn_origin=settings.webauthn_origin,
         flag_prefix=settings.flag_prefix,
+        public_url=settings.public_url,
+        smtp_host=settings.smtp_host,
+        smtp_port=settings.smtp_port,
+        smtp_username=settings.smtp_username,
+        smtp_password=settings.smtp_password,
+        smtp_from_email=settings.smtp_from_email,
+        smtp_from_name=settings.smtp_from_name,
+        smtp_use_tls=settings.smtp_use_tls,
+        resend_api_key=settings.resend_api_key,
     )
 
 

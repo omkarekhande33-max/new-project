@@ -3,13 +3,37 @@
 {% block content %}
 {% include "admin/_nav.html" %}
 <div id="verified-notice" class="alert" style="display:none;"></div>
+<div id="email-preview-box" class="card mb-2" style="display:none;">
+  <div class="flex-between mb-1">
+    <h3 class="card-title" style="margin-bottom:0; font-size:1rem;">Participant Credentials Email</h3>
+    <div style="display:flex; gap:0.4rem;">
+      <button type="button" class="btn btn-outline btn-sm" onclick="copyEmailPreview()">Copy Message</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="window.location.reload()">Refresh Table</button>
+    </div>
+  </div>
+  <pre id="email-preview-text" class="mono" style="white-space:pre-wrap; background:var(--surface-alt); border:1px solid var(--border); padding:0.75rem; border-radius:8px; font-size:0.84rem; margin:0;"></pre>
+</div>
 
 <div class="grid grid-2">
   <div class="card">
-    <h2 class="card-title">Enter Verified Mail</h2>
+    <div class="flex-between mb-1">
+      <h2 class="card-title" style="margin-bottom:0;">Enter Verified Mail</h2>
+      {% if email_configured %}
+        <span class="badge badge-sage">Auto-Email Active</span>
+      {% else %}
+        <span class="badge badge-amber">Email Not Configured</span>
+      {% endif %}
+    </div>
     <p class="muted mb-2">
       Register a participant account using their verified email and password. Only organizer-registered participant emails and passwords can sign in to the platform.
     </p>
+    {% if not email_configured %}
+    <div class="alert alert-warning mb-2" style="font-size:0.84rem;">
+      To send emails automatically, set <span class="mono">COOKIES_SMTP_HOST</span>, <span class="mono">COOKIES_SMTP_PORT</span>,
+      <span class="mono">COOKIES_SMTP_USERNAME</span>, <span class="mono">COOKIES_SMTP_PASSWORD</span>, and
+      <span class="mono">COOKIES_SMTP_FROM_EMAIL</span> in Render Environment Variables.
+    </div>
+    {% endif %}
     <form id="register-verified-form">
       <div class="form-group">
         <label class="form-label" for="vp-email">Verified Email Address</label>
@@ -23,12 +47,18 @@
         </div>
       </div>
       <div class="form-group">
-        <label class="form-label" for="vp-display-name">Display Name (Optional)</label>
+        <label class="form-label" for="vp-display-name">Participant Name (Optional)</label>
         <input class="form-control" id="vp-display-name" maxlength="64" placeholder="Auto-generated from email if left blank">
       </div>
       <div class="form-group">
         <label class="form-label" for="vp-username">Username (Optional)</label>
         <input class="form-control" id="vp-username" pattern="[a-zA-Z0-9_-]{3,32}" placeholder="Auto-generated from email if left blank">
+      </div>
+      <div class="form-group">
+        <label style="display:flex; gap:0.5rem; align-items:center; font-size:0.88rem; cursor:pointer;">
+          <input type="checkbox" id="vp-send-email" checked>
+          <span>Automatically send login credentials email (URL, email &amp; password) to participant</span>
+        </label>
       </div>
       <button type="submit" id="vp-submit-btn" class="btn btn-primary" style="width:100%;">Register Participant</button>
     </form>
@@ -95,6 +125,26 @@ function toggleVerifiedPw() {
   btn.textContent = showing ? "Show" : "Hide";
 }
 
+function showEmailResult(res) {
+  const kind = res.email_status === "failed" ? "error" : "success";
+  CookiesCTF.showNotice("verified-notice", kind, res.message || "Done.");
+  if (res.email_preview) {
+    document.getElementById("email-preview-text").textContent = res.email_preview;
+    document.getElementById("email-preview-box").style.display = "block";
+  }
+}
+
+async function copyEmailPreview() {
+  const text = document.getElementById("email-preview-text").textContent || "";
+  if (!text) return;
+  try {
+    await navigator.clipboard.writeText(text);
+    CookiesCTF.showNotice("verified-notice", "success", "Welcome email text copied to clipboard.");
+  } catch (_e) {
+    CookiesCTF.showNotice("verified-notice", "error", "Could not copy automatically. Please select and copy the text box.");
+  }
+}
+
 document.getElementById("register-verified-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const submitBtn = document.getElementById("vp-submit-btn");
@@ -102,20 +152,27 @@ document.getElementById("register-verified-form").addEventListener("submit", asy
   const password = document.getElementById("vp-password").value;
   const displayName = document.getElementById("vp-display-name").value.trim();
   const username = document.getElementById("vp-username").value.trim();
+  const sendEmail = document.getElementById("vp-send-email").checked;
 
-  const body = { email, password };
+  const body = { email, password, send_email: sendEmail };
   if (displayName) body.display_name = displayName;
   if (username) body.username = username;
 
   submitBtn.disabled = true;
-  submitBtn.textContent = "Registering...";
+  submitBtn.textContent = sendEmail ? "Registering & Sending Email..." : "Registering...";
   try {
     const res = await CookiesCTF.apiFetch("/api/v1/admin/verified-emails", {
       method: "POST",
       body: JSON.stringify(body),
     });
-    CookiesCTF.showNotice("verified-notice", "success", res.message || "Participant registered.");
-    setTimeout(() => window.location.reload(), 650);
+    showEmailResult(res);
+    document.getElementById("register-verified-form").reset();
+    document.getElementById("vp-send-email").checked = true;
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Register Participant";
+    if (res.email_sent || res.email_status === "skipped") {
+      setTimeout(() => window.location.reload(), 900);
+    }
   } catch (err) {
     CookiesCTF.showNotice("verified-notice", "error", err.message);
     submitBtn.disabled = false;
@@ -132,12 +189,17 @@ async function updateParticipantPassword(btn) {
     CookiesCTF.showNotice("verified-notice", "error", "Password must be at least 6 characters.");
     return;
   }
+  const sendEmail = confirm(`Send updated login credentials email to ${email}?`);
   try {
     const res = await CookiesCTF.apiFetch(`/api/v1/admin/verified-emails/${userId}/password`, {
       method: "POST",
-      body: JSON.stringify({ password: newPassword, reason: "Updated via Enter Verified Mail" }),
+      body: JSON.stringify({
+        password: newPassword,
+        reason: "Updated via Enter Verified Mail",
+        send_email: sendEmail,
+      }),
     });
-    CookiesCTF.showNotice("verified-notice", "success", res.message || "Password updated.");
+    showEmailResult(res);
   } catch (err) {
     CookiesCTF.showNotice("verified-notice", "error", err.message);
   }

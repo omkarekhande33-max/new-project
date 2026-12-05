@@ -16,6 +16,7 @@ from app.routers.challenges import get_challenge_detail, list_challenges
 from app.routers.devices import list_my_devices
 from app.routers.support import purge_expired_support_messages
 from app.routers.teams import get_my_team
+from app.services.email_service import is_email_configured
 from app.services.participant_service import list_verified_participants
 from app.services.scoring_service import get_leaderboard
 from app.services.team_service import list_teams_with_details
@@ -604,6 +605,7 @@ def admin_verified_emails_page(
             "admin_tab": "verified_emails",
             "participants": participants,
             "search_query": q,
+            "email_configured": is_email_configured(),
         }
     )
     return templates.TemplateResponse(request, "admin/verified_emails.html", ctx)
