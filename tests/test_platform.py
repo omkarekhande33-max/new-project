@@ -1476,6 +1476,49 @@ class PlatformIntegrationTests(unittest.TestCase):
         self.assertIn("Email: mailer_test@cookiesctf.local", body_text)
         self.assertIn("Password: MailPass#2026!", body_text)
 
+        # Verify HTTPS webhook delivery (works on Render Free Tier even when SMTP ports are blocked)
+        webhook_calls: list[dict[str, Any]] = []
+
+        class _FakeWebhookResp:
+            status = 200
+
+            def __enter__(self) -> "_FakeWebhookResp":
+                return self
+
+            def __exit__(self, *_a: Any) -> None:
+                return None
+
+            def read(self) -> bytes:
+                return b'{"ok": true}'
+
+        def _fake_urlopen(req: Any, timeout: float = 15) -> _FakeWebhookResp:
+            webhook_calls.append({"url": req.full_url, "payload": json.loads(req.data.decode("utf-8"))})
+            return _FakeWebhookResp()
+
+        with patch.dict(
+            os.environ,
+            {
+                "COOKIES_MAIL_WEBHOOK_URL": "https://script.google.com/macros/s/demo/exec",
+                "COOKIES_MAIL_WEBHOOK_SECRET": "hook-secret",
+            },
+            clear=False,
+        ), patch("app.services.email_service.urllib.request.urlopen", _fake_urlopen):
+            r_hook_reg = admin_ok.post(
+                "/api/v1/admin/verified-emails",
+                headers={"X-CSRF-Token": ok_csrf},
+                json={
+                    "email": "hook_player@cookiesctf.local",
+                    "password": "HookPass#2026!",
+                    "send_email": True,
+                },
+            )
+        self.assertEqual(r_hook_reg.status_code, 201, r_hook_reg.text)
+        self.assertTrue(r_hook_reg.json()["email_sent"])
+        self.assertEqual(len(webhook_calls), 1)
+        self.assertEqual(webhook_calls[0]["payload"]["to"], "hook_player@cookiesctf.local")
+        self.assertEqual(webhook_calls[0]["payload"]["secret"], "hook-secret")
+        self.assertIn("Password: HookPass#2026!", webhook_calls[0]["payload"]["text"])
+
         r_vp_del = admin_ok.delete(
             f"/api/v1/admin/verified-emails/{mem_uid}",
             headers={"X-CSRF-Token": ok_csrf},

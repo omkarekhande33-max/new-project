@@ -29,9 +29,9 @@
     </p>
     {% if not email_configured %}
     <div class="alert alert-warning mb-2" style="font-size:0.84rem;">
-      To send emails automatically, set <span class="mono">COOKIES_SMTP_HOST</span>, <span class="mono">COOKIES_SMTP_PORT</span>,
-      <span class="mono">COOKIES_SMTP_USERNAME</span>, <span class="mono">COOKIES_SMTP_PASSWORD</span>, and
-      <span class="mono">COOKIES_SMTP_FROM_EMAIL</span> in Render Environment Variables.
+      To send emails automatically on Render Free Tier (which blocks SMTP ports 25/465/587), set
+      <span class="mono">COOKIES_MAIL_WEBHOOK_URL</span> (Google Apps Script Gmail webhook) or
+      <span class="mono">COOKIES_BREVO_API_KEY</span> / <span class="mono">COOKIES_RESEND_API_KEY</span> in Render Environment Variables.
     </div>
     {% endif %}
     <form id="register-verified-form">

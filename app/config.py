@@ -72,6 +72,9 @@ class Settings:
     smtp_from_name: str = os.getenv("COOKIES_SMTP_FROM_NAME", "COOKIES CTF Team")
     smtp_use_tls: bool = _env_bool("COOKIES_SMTP_USE_TLS", True)
     resend_api_key: str = os.getenv("COOKIES_RESEND_API_KEY", os.getenv("RESEND_API_KEY", ""))
+    brevo_api_key: str = os.getenv("COOKIES_BREVO_API_KEY", os.getenv("BREVO_API_KEY", ""))
+    mail_webhook_url: str = os.getenv("COOKIES_MAIL_WEBHOOK_URL", "")
+    mail_webhook_secret: str = os.getenv("COOKIES_MAIL_WEBHOOK_SECRET", "")
 
 
 def load_settings() -> Settings:
@@ -137,6 +140,9 @@ def load_settings() -> Settings:
         smtp_from_name=settings.smtp_from_name,
         smtp_use_tls=settings.smtp_use_tls,
         resend_api_key=settings.resend_api_key,
+        brevo_api_key=settings.brevo_api_key,
+        mail_webhook_url=settings.mail_webhook_url,
+        mail_webhook_secret=settings.mail_webhook_secret,
     )
 
 
