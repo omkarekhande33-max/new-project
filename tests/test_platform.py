@@ -449,10 +449,16 @@ class PlatformIntegrationTests(unittest.TestCase):
     def test_05_wave_sequential_unlock_downloads_and_atomic_scoring(self) -> None:
         alice_sess, alice_csrf = self._login_session("alice@cookiesctf.local", "Participant#2026!")
 
-        # Smoke test participant HTML pages
-        for page in ("/dashboard", "/team", "/challenges", "/account/devices"):
+        # Smoke test participant HTML pages + bottom-right live team rank circle
+        for page in ("/overview", "/dashboard", "/team", "/challenges", "/challenges/1", "/leaderboard", "/announcements", "/account/devices", "/support"):
             r_page = alice_sess.get(page)
             self.assertEqual(r_page.status_code, 200, f"{page} failed")
+            self.assertIn('data-live-section="participant-live-rank"', r_page.text)
+            self.assertIn('<span class="live-rank-number">#1</span>', r_page.text)
+
+        self.assertNotIn('data-live-section="participant-live-rank"', ASGISession().get("/overview").text)
+        adm_rank_sess, _ = self._login_session("admin@cookiesctf.local", "CookiesAdmin#2026!")
+        self.assertNotIn('data-live-section="participant-live-rank"', adm_rank_sess.get("/admin").text)
 
         r_list = alice_sess.get("/api/v1/challenges")
         self.assertEqual(r_list.status_code, 200)

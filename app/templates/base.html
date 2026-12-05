@@ -98,10 +98,22 @@
     </div>
   </footer>
 
+  {% if participant_rank %}
+  <div class="live-rank-wrap" data-live-section="participant-live-rank">
+    <a href="{{ '/leaderboard' if participant_rank.has_team else '/team' }}"
+       class="live-rank-circle"
+       aria-label="{% if participant_rank.has_team %}Live team rank #{{ participant_rank.rank }} of {{ participant_rank.total_teams }} ({{ participant_rank.score }} pts){% else %}No active team yet. Click to create or join a team.{% endif %}"
+       title="{% if participant_rank.has_team %}{{ participant_rank.team_name }} • Rank #{{ participant_rank.rank }} of {{ participant_rank.total_teams }} ({{ participant_rank.score }} pts){% else %}No team yet — click to create or join a team{% endif %}">
+      <span class="live-rank-kicker">RANK</span>
+      <span class="live-rank-number">{% if participant_rank.has_team %}#{{ participant_rank.rank }}{% else %}&mdash;{% endif %}</span>
+    </a>
+  </div>
+  {% endif %}
+
   <div id="live-toast"
        role="status"
        aria-live="polite"
-       style="position:fixed; right:1.25rem; bottom:1.25rem; z-index:90; display:none; max-width:340px; padding:0.75rem 1rem; border-radius:8px; background:var(--toast-bg); color:var(--toast-text); box-shadow:0 6px 20px rgba(0,0,0,0.28); font-size:0.88rem; font-weight:600;"></div>
+       style="position:fixed; right:1.25rem; bottom:{{ '6.1rem' if participant_rank else '1.25rem' }}; z-index:90; display:none; max-width:340px; padding:0.75rem 1rem; border-radius:8px; background:var(--toast-bg); color:var(--toast-text); box-shadow:0 6px 20px rgba(0,0,0,0.28); font-size:0.88rem; font-weight:600;"></div>
 
   <div id="live-popup-modal"
        role="dialog"

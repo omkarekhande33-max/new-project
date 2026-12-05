@@ -42,12 +42,44 @@ templates.env.filters["fmt_time"] = format_display_time
 router = APIRouter(include_in_schema=False)
 
 
+def get_participant_team_rank(auth: AuthContext | None) -> dict[str, Any] | None:
+    """Return live leaderboard rank summary for active participants across all pages."""
+    if auth is None or auth.roles or auth.status != "active":
+        return None
+    with db_session() as conn:
+        ev = conn.execute("SELECT id FROM events ORDER BY id DESC LIMIT 1").fetchone()
+        if ev is None:
+            return None
+        frozen, _, board = get_leaderboard(conn, event_id=ev["id"], include_frozen_updates=False)
+    total_teams = len(board)
+    if auth.team_id is not None:
+        for row in board:
+            if int(row["team_id"]) == auth.team_id:
+                return {
+                    "has_team": True,
+                    "rank": int(row["rank"]),
+                    "total_teams": total_teams,
+                    "score": int(row["score"]),
+                    "team_name": row["team_name"],
+                    "frozen": frozen,
+                }
+    return {
+        "has_team": False,
+        "rank": None,
+        "total_teams": total_teams,
+        "score": 0,
+        "team_name": auth.team_name or "No Team",
+        "frozen": frozen,
+    }
+
+
 def _base_ctx(request: Request, auth: AuthContext | None, active_nav: str) -> dict[str, Any]:
     return {
         "request": request,
         "auth": auth,
         "active_nav": active_nav,
         "server_time_utc": utc_now_iso(),
+        "participant_rank": get_participant_team_rank(auth),
     }
 
 
