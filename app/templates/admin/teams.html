@@ -23,35 +23,66 @@
 
 <div class="card mb-2">
   <h2 class="card-title">Registered Teams ({{ teams|length }})</h2>
-  <div class="table-wrap mt-1">
-    <table>
-      <thead><tr><th>ID</th><th>Team Name</th><th>Captain</th><th>Members</th><th>Score</th><th>Finalist</th><th>Status</th><th>Action</th></tr></thead>
-      <tbody>
-        {% for t in teams %}
-        <tr>
-          <td class="mono">#{{ t.id }}</td>
-          <td><strong>{{ t.name }}</strong></td>
-          <td class="mono">@{{ t.captain_username }}</td>
-          <td>{{ t.member_count }}</td>
-          <td><strong>{{ t.score }}</strong></td>
-          <td>
+  {% if teams %}
+  <div class="grid grid-2 mt-1">
+    {% for t in teams %}
+    <div class="card-subtle" id="admin-team-slot-{{ t.id }}">
+      <div class="flex-between">
+        <div>
+          <strong style="font-size:1.05rem;">{{ t.name }}</strong>
+          <div style="display:flex; gap:0.35rem; flex-wrap:wrap; margin-top:0.3rem;">
+            <span class="badge badge-cocoa">Team ID #{{ t.id }}</span>
+            <span class="badge {% if t.status == 'active' %}badge-sage{% else %}badge-crimson{% endif %}">{{ t.status|upper }}</span>
             {% if t.qualified_for_final %}
               <span class="badge badge-sage">Qualified</span>
             {% else %}
               <span class="badge badge-neutral">Qualifier</span>
             {% endif %}
-          </td>
-          <td><span class="badge {% if t.status == 'active' %}badge-sage{% else %}badge-crimson{% endif %}">{{ t.status|upper }}</span></td>
-          <td>
-            <button class="btn btn-outline btn-sm" onclick="toggleFinalist({{ t.id }}, {{ 'false' if t.qualified_for_final else 'true' }})">
-              {{ "Remove Finalist" if t.qualified_for_final else "Mark Finalist" }}
-            </button>
-          </td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
+          </div>
+        </div>
+        <div style="text-align:right;">
+          <div class="stat-value" style="font-size:1.3rem;">{{ t.score }} pts</div>
+          <div class="muted" style="font-size:0.8rem;">{{ t.solve_count }} solve(s)</div>
+        </div>
+      </div>
+
+      <div class="muted mt-2" style="font-size:0.84rem; line-height:1.55;">
+        <div><strong>Captain:</strong> {{ t.captain_display_name }} <span class="mono">@{{ t.captain_username }}</span> &bull; <span class="mono">{{ t.captain_email }}</span></div>
+        <div><strong>Created:</strong> <span class="mono">{{ t.created_at|fmt_time }}</span> &bull; <strong>Active Invites:</strong> {{ t.active_invites }}</div>
+      </div>
+
+      <div class="mt-2">
+        <div style="font-size:0.82rem; font-weight:600; color:var(--text-muted); margin-bottom:0.35rem;">
+          Members ({{ t.members|length }} / {{ event.max_team_size if event else 4 }})
+        </div>
+        <div style="display:flex; flex-direction:column; gap:0.35rem;">
+          {% for m in t.members %}
+          <div class="flex-between" style="background:var(--surface); border:1px solid var(--border); border-radius:6px; padding:0.4rem 0.6rem; font-size:0.83rem;">
+            <div>
+              <strong>{{ m.display_name }}</strong>
+              <span class="mono muted">@{{ m.username }}</span>
+              <span class="muted">&bull; {{ m.email }}</span>
+            </div>
+            <span class="badge {% if m.role == 'captain' %}badge-purple{% else %}badge-neutral{% endif %}">{{ m.role|title }}</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+
+      <div class="flex-between mt-2" style="justify-content:flex-end; gap:0.45rem;">
+        <button type="button" class="btn btn-outline btn-sm" onclick="toggleFinalist({{ t.id }}, {{ 'false' if t.qualified_for_final else 'true' }})">
+          {{ "Remove Finalist" if t.qualified_for_final else "Mark Finalist" }}
+        </button>
+        {% if 'super_admin' in auth.roles %}
+        <button type="button" class="btn btn-danger btn-sm" onclick="deleteTeamAdmin({{ t.id }}, {{ t.name|tojson }})">Delete Team</button>
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
   </div>
+  {% else %}
+    <p class="muted mt-1">No teams registered yet.</p>
+  {% endif %}
 </div>
 
 <div class="card">
@@ -172,6 +203,20 @@ async function toggleFinalist(teamId, qualified) {
     await CookiesCTF.apiFetch(`/api/v1/admin/teams/${teamId}/finalist`, {
       method: "POST",
       body: JSON.stringify({ qualified, reason: reason.trim() }),
+    });
+    window.location.reload();
+  } catch (err) {
+    CookiesCTF.showNotice("roster-notice", "error", err.message);
+  }
+}
+
+async function deleteTeamAdmin(teamId, teamName) {
+  if (!confirm(`Delete team "${teamName}" (#${teamId})? All team memberships, solves, scores, and invites will be permanently removed.`)) return;
+  const reason = prompt(`Audit reason to delete team "${teamName}":`, "Deleted by Super Admin");
+  if (!reason || reason.trim().length < 3) return;
+  try {
+    await CookiesCTF.apiFetch(`/api/v1/admin/teams/${teamId}?reason=${encodeURIComponent(reason.trim())}`, {
+      method: "DELETE",
     });
     window.location.reload();
   } catch (err) {

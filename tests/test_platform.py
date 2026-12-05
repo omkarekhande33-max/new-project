@@ -1235,6 +1235,99 @@ class PlatformIntegrationTests(unittest.TestCase):
         self.assertEqual(alice_sess_ok.get("/api/v1/teams/me").json()["team"]["score"], score_after_solve)
         self.assertIn(str(score_after_solve), alice_sess_ok.get("/dashboard").text)
 
+        # Unified team slot in /admin/teams + Super Admin Delete Team + Captain-only Delete Team
+        self.assertEqual(
+            admin_ok.patch(
+                "/api/v1/admin/events/1",
+                headers={"X-CSRF-Token": ok_csrf},
+                json={"registration_open": True, "reason": "Reopen registration for team deletion test"},
+            ).status_code,
+            200,
+        )
+        for u_email, u_name, u_disp, u_pw in (
+            ("cap_del@cookiesctf.local", "cap_del", "Captain Del", "CaptainPass#2026!"),
+            ("mem_del@cookiesctf.local", "mem_del", "Member Del", "MemberPass#2026!"),
+        ):
+            r_reg = ASGISession().post(
+                "/api/v1/auth/register",
+                json={
+                    "email": u_email,
+                    "username": u_name,
+                    "display_name": u_disp,
+                    "password": u_pw,
+                    "accept_rules": True,
+                },
+            )
+            self.assertEqual(r_reg.status_code, 201, r_reg.text)
+
+        cap_sess, cap_csrf = self._login_session("cap_del@cookiesctf.local", "CaptainPass#2026!")
+        mem_sess, mem_csrf = self._login_session("mem_del@cookiesctf.local", "MemberPass#2026!")
+
+        r_mk_team = cap_sess.post(
+            "/api/v1/teams",
+            headers={"X-CSRF-Token": cap_csrf},
+            json={"name": "Ephemeral Cookie Squad"},
+        )
+        self.assertEqual(r_mk_team.status_code, 201, r_mk_team.text)
+        ephem_team_id = int(r_mk_team.json()["team_id"])
+
+        r_mk_inv = cap_sess.post(
+            f"/api/v1/teams/{ephem_team_id}/invites",
+            headers={"X-CSRF-Token": cap_csrf},
+            json={"expires_hours": 24},
+        )
+        self.assertEqual(r_mk_inv.status_code, 201, r_mk_inv.text)
+        r_join_mem = mem_sess.post(
+            "/api/v1/teams/join",
+            headers={"X-CSRF-Token": mem_csrf},
+            json={"invite_token": r_mk_inv.json()["invite_token"]},
+        )
+        self.assertEqual(r_join_mem.status_code, 200, r_join_mem.text)
+
+        # Admin sees all team details (captain, members, emails, invites) in one slot + Delete Team button
+        admin_teams_html = admin_ok.get("/admin/teams").text
+        self.assertIn(f'id="admin-team-slot-{ephem_team_id}"', admin_teams_html)
+        self.assertIn("Ephemeral Cookie Squad", admin_teams_html)
+        self.assertIn("cap_del@cookiesctf.local", admin_teams_html)
+        self.assertIn("mem_del@cookiesctf.local", admin_teams_html)
+        self.assertIn(f"deleteTeamAdmin({ephem_team_id}", admin_teams_html)
+
+        # Captain sees Delete Team on /team & /dashboard; non-captain member does NOT and gets 403 on DELETE
+        self.assertIn("CookiesCTF.deleteMyTeam(", cap_sess.get("/team").text)
+        self.assertIn("CookiesCTF.deleteMyTeam(", cap_sess.get("/dashboard").text)
+        self.assertNotIn("CookiesCTF.deleteMyTeam(", mem_sess.get("/team").text)
+        self.assertNotIn("CookiesCTF.deleteMyTeam(", mem_sess.get("/dashboard").text)
+        self.assertEqual(
+            mem_sess.delete(f"/api/v1/teams/{ephem_team_id}", headers={"X-CSRF-Token": mem_csrf}).status_code,
+            403,
+        )
+
+        # Captain deletes team cleanly
+        r_cap_del = cap_sess.delete(f"/api/v1/teams/{ephem_team_id}", headers={"X-CSRF-Token": cap_csrf})
+        self.assertEqual(r_cap_del.status_code, 200, r_cap_del.text)
+        self.assertIsNone(cap_sess.get("/api/v1/teams/me").json()["team"])
+
+        # Super Admin deletes a team (even with a referencing security_events row)
+        r_mk_team2 = cap_sess.post(
+            "/api/v1/teams",
+            headers={"X-CSRF-Token": cap_csrf},
+            json={"name": "AdminTarget Squad"},
+        )
+        self.assertEqual(r_mk_team2.status_code, 201, r_mk_team2.text)
+        target_tid = int(r_mk_team2.json()["team_id"])
+        with db_session(immediate=True) as conn:
+            conn.execute(
+                "INSERT INTO security_events (event_type, severity, team_id, created_at) VALUES ('test_evt', 'low', ?, ?)",
+                (target_tid, "2026-12-05T00:00:00+00:00"),
+            )
+        r_adm_del = admin_ok.delete(
+            f"/api/v1/admin/teams/{target_tid}",
+            headers={"X-CSRF-Token": ok_csrf},
+            query={"reason": "Super Admin team cleanup test"},
+        )
+        self.assertEqual(r_adm_del.status_code, 200, r_adm_del.text)
+        self.assertNotIn("AdminTarget Squad", admin_ok.get("/admin/teams").text)
+
 
 if __name__ == "__main__":
     unittest.main()

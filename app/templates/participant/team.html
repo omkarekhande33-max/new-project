@@ -45,7 +45,12 @@
         <span class="badge badge-cocoa">Team ID #{{ team.id }}</span>
         <span class="badge {% if team.status == 'active' %}badge-sage{% else %}badge-crimson{% endif %}">{{ team.status|upper }}</span>
       </div>
-      <div class="stat-value">{{ team.score }} pts</div>
+      <div style="display:flex; align-items:center; gap:0.75rem;">
+        <div class="stat-value">{{ team.score }} pts</div>
+        {% if auth.team_role == 'captain' %}
+        <button type="button" class="btn btn-danger btn-sm" onclick='CookiesCTF.deleteMyTeam({{ team.id }}, {{ team.name|tojson }}, "team-notice", "/team")'>Delete Team</button>
+        {% endif %}
+      </div>
     </div>
 
     <h3 class="mt-3" style="font-size:0.95rem;">Members ({{ team.members|length }} / {{ event.max_team_size if event else 4 }})</h3>

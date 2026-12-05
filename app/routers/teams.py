@@ -18,6 +18,8 @@ from app.schemas import (
     RemoveMemberRequest,
 )
 from app.security import generate_opaque_token, hash_token, rate_limiter
+from app.services.live_sync import publish_live_update
+from app.services.team_service import delete_team_record
 from app.services.flag_service import allocate_team_flag
 
 router = APIRouter(prefix="/api/v1/teams", tags=["teams"])
@@ -355,3 +357,24 @@ def leave_team(team_id: int, ctx: AuthContext = Depends(verify_csrf)) -> dict[st
             reason="Participant left team",
         )
     return {"message": "Left team."}
+
+
+@router.delete("/{team_id}")
+def delete_my_team(team_id: int, ctx: AuthContext = Depends(verify_csrf)) -> dict[str, object]:
+    if ctx.team_id != team_id:
+        raise HTTPException(status_code=403, detail="You are not a member of this team.")
+    if ctx.team_role != "captain":
+        raise HTTPException(status_code=403, detail="Only the team captain can delete this team.")
+
+    with db_session(immediate=True) as conn:
+        deleted = delete_team_record(
+            conn,
+            team_id=team_id,
+            actor_id=ctx.user_id,
+            reason="Team deleted by captain",
+        )
+        if deleted is None:
+            raise HTTPException(status_code=404, detail="Team not found.")
+    publish_live_update("teams", message="Team deleted by captain.")
+    publish_live_update("leaderboard", message="Leaderboard updated after team deletion.")
+    return {"message": f"Team '{deleted['name']}' deleted successfully.", "team_id": team_id}

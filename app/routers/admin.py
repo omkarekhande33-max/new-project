@@ -40,6 +40,7 @@ from app.routers.support import purge_expired_support_messages
 from app.services.flag_service import allocate_flags_for_all_teams, allocate_team_flag
 from app.services.live_sync import publish_live_update
 from app.services.scoring_service import apply_score_adjustment, get_leaderboard, normalize_challenge_hints
+from app.services.team_service import delete_team_record, list_teams_with_details
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"])
 
@@ -657,18 +658,7 @@ def admin_list_teams(
 ) -> dict[str, object]:
     like = f"%{q.strip()}%"
     with db_session() as conn:
-        teams = conn.execute(
-            """
-            SELECT t.*, u.username AS captain_username,
-                   (SELECT COUNT(*) FROM team_members tm WHERE tm.team_id = t.id) AS member_count,
-                   COALESCE((SELECT SUM(se.delta) FROM score_events se WHERE se.team_id = t.id), 0) AS score
-            FROM teams t
-            JOIN users u ON u.id = t.captain_user_id
-            WHERE t.name LIKE ? OR u.username LIKE ?
-            ORDER BY score DESC, t.id ASC
-            """,
-            (like, like),
-        ).fetchall()
+        teams = list_teams_with_details(conn, q)
         users = conn.execute(
             """
             SELECT u.id, u.email, u.username, u.display_name, u.status, u.mfa_enabled, u.created_at,
@@ -682,7 +672,7 @@ def admin_list_teams(
             """,
             (like, like, like),
         ).fetchall()
-    return {"teams": [dict(t) for t in teams], "users": [dict(u) for u in users]}
+    return {"teams": teams, "users": [dict(u) for u in users]}
 
 
 @router.post("/users/{user_id}/status")
@@ -842,6 +832,23 @@ def toggle_team_finalist(
         )
     publish_live_update("event", message="Finalist status updated.")
     return {"team_id": team_id, "qualified_for_final": payload.qualified}
+
+
+@router.delete("/teams/{team_id}")
+def admin_delete_team(
+    team_id: int,
+    reason: str = "Deleted by Super Admin",
+    _csrf: AuthContext = Depends(verify_csrf),
+    ctx: AuthContext = Depends(require_admin_roles("super_admin")),
+) -> dict[str, object]:
+    clean_reason = reason.strip() if len(reason.strip()) >= 3 else "Deleted by Super Admin"
+    with db_session(immediate=True) as conn:
+        deleted = delete_team_record(conn, team_id=team_id, actor_id=ctx.user_id, reason=clean_reason)
+        if deleted is None:
+            raise HTTPException(status_code=404, detail="Team not found.")
+    publish_live_update("teams", message="Team deleted by Super Admin.")
+    publish_live_update("leaderboard", message="Leaderboard updated after team deletion.")
+    return {"message": f"Team '{deleted['name']}' deleted successfully.", "team_id": team_id}
 
 
 @router.post("/teams/{team_id}/transfer-captain")

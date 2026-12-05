@@ -457,6 +457,22 @@
     }
   });
 
+  async function deleteMyTeam(teamId, teamName, noticeId, redirectUrl) {
+    const label = teamName ? `"${teamName}"` : `#${teamId}`;
+    if (!confirm(`Delete team ${label}? All team solves, scores, and invites will be permanently removed.`)) return;
+    try {
+      await apiFetch(`/api/v1/teams/${teamId}`, { method: "DELETE" });
+      if (redirectUrl) {
+        window.location.href = redirectUrl;
+      } else {
+        window.location.reload();
+      }
+    } catch (err) {
+      if (noticeId) showNotice(noticeId, "error", err.message);
+      else showLiveToast(err.message);
+    }
+  }
+
   window.CookiesCTF = {
     apiFetch,
     apiUpload,
@@ -466,6 +482,7 @@
     showPopup,
     closePopup,
     refreshLiveNow,
+    deleteMyTeam,
     logout,
   };
 })();

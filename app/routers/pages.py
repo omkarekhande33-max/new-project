@@ -17,6 +17,7 @@ from app.routers.devices import list_my_devices
 from app.routers.support import purge_expired_support_messages
 from app.routers.teams import get_my_team
 from app.services.scoring_service import get_leaderboard
+from app.services.team_service import list_teams_with_details
 from app.services.wave_engine import get_event_waves
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
@@ -426,18 +427,7 @@ def admin_teams_page(
     like = f"%{q.strip()}%"
     with db_session() as conn:
         event = conn.execute("SELECT * FROM events ORDER BY id DESC LIMIT 1").fetchone()
-        teams = conn.execute(
-            """
-            SELECT t.*, u.username AS captain_username,
-                   (SELECT COUNT(*) FROM team_members tm WHERE tm.team_id = t.id) AS member_count,
-                   COALESCE((SELECT SUM(se.delta) FROM score_events se WHERE se.team_id = t.id), 0) AS score
-            FROM teams t
-            JOIN users u ON u.id = t.captain_user_id
-            WHERE t.name LIKE ? OR u.username LIKE ?
-            ORDER BY score DESC, t.id ASC
-            """,
-            (like, like),
-        ).fetchall()
+        teams = list_teams_with_details(conn, q)
         users = conn.execute(
             """
             SELECT u.id, u.email, u.username, u.display_name, u.status, u.mfa_enabled,
