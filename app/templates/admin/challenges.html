@@ -310,10 +310,13 @@ function populateHints(prefix, hints) {
 
 async function uploadChallengeFiles(chId, files, btnEl, defaultLabel) {
   for (let i = 0; i < files.length; i++) {
-    if (btnEl) btnEl.textContent = `Uploading file ${i + 1}/${files.length}...`;
+    if (btnEl) {
+      delete btnEl.dataset.loading;
+      btnEl.textContent = `Uploading file ${i + 1}/${files.length}`;
+    }
     const fd = new FormData();
     fd.append("file", files[i]);
-    await CookiesCTF.apiUpload(`/api/v1/admin/challenges/${chId}/files`, fd);
+    await CookiesCTF.apiUpload(`/api/v1/admin/challenges/${chId}/files`, fd, { button: btnEl });
   }
   if (btnEl && defaultLabel) btnEl.textContent = defaultLabel;
 }

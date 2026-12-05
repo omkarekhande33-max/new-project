@@ -310,6 +310,8 @@ class PlatformIntegrationTests(unittest.TestCase):
         self.assertNotIn("JetBrains Mono", css_r.text)
         for theme_sel in ('html[data-theme="light"]', 'html[data-theme="light-dark"]', 'html[data-theme="dark"]'):
             self.assertIn(theme_sel, css_r.text)
+        self.assertIn(".btn.is-loading", css_r.text)
+        self.assertIn(".btn-dots", css_r.text)
         wcss_r = s.get("/static/css/welcome.css")
         self.assertEqual(wcss_r.status_code, 200)
         self.assertIn('html[data-theme="light-dark"]', wcss_r.text)
@@ -317,6 +319,8 @@ class PlatformIntegrationTests(unittest.TestCase):
         js_r = s.get("/static/js/app.js")
         self.assertEqual(js_r.status_code, 200)
         self.assertIn("setTheme", js_r.text)
+        self.assertIn("withTrackedButton", js_r.text)
+        self.assertIn("setButtonLoading", js_r.text)
         self.assertIn("${ampm} IST", js_r.text)
 
         # Authenticated users hitting "/" redirect directly to their workspace

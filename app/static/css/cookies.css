@@ -508,6 +508,53 @@ a:hover {
   font-size: 0.82rem;
 }
 
+.btn:disabled,
+.btn.is-loading,
+button.is-loading,
+.btn[aria-busy="true"] {
+  opacity: 0.62;
+  filter: brightness(1.18) saturate(0.85);
+  cursor: wait;
+  pointer-events: none;
+}
+
+.btn-outline:disabled,
+.btn-outline.is-loading {
+  opacity: 0.68;
+  filter: brightness(1.06);
+  background-color: var(--surface-subtle);
+  color: var(--text-muted);
+}
+
+.btn-dots {
+  display: inline-flex;
+  align-items: baseline;
+  margin-left: 0.08rem;
+  letter-spacing: 0.06em;
+}
+
+.btn-dots span {
+  display: inline-block;
+  animation: btn-dot-blink 1.2s infinite ease-in-out both;
+}
+
+.btn-dots span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.btn-dots span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes btn-dot-blink {
+  0%, 80%, 100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
 /* Forms */
 .form-group {
   margin-bottom: 1rem;

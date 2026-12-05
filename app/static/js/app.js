@@ -1,51 +1,203 @@
 /* COOKIES CTF — Shared Client Helpers (CSRF-aware fetch, WebAuthn device enrollment) */
 
 (function () {
+  const SKIP_LOADING_SELECTOR = [
+    ".theme-btn",
+    ".wc-theme-btn",
+    ".password-toggle-btn",
+    "#vp-toggle-pw",
+    "#copy-invite-token-btn",
+    "[data-no-loading]",
+  ].join(",");
+
+  let _activeTriggerBtn = null;
+  let _pageUnloading = false;
+
+  function isTrackableButton(el) {
+    if (!el || el.nodeType !== 1) return false;
+    if (el.tagName !== "BUTTON" && el.tagName !== "INPUT") return false;
+    if (el.tagName === "INPUT" && !["submit", "button"].includes((el.type || "").toLowerCase())) return false;
+    if (el.matches(SKIP_LOADING_SELECTOR)) return false;
+    const onclickAttr = el.getAttribute("onclick") || "";
+    if (
+      onclickAttr.includes("closePopup") ||
+      onclickAttr.includes("copyEmailPreview") ||
+      onclickAttr.includes(".style.display='none'")
+    ) {
+      return false;
+    }
+    return true;
+  }
+
+  function setButtonLoading(btn, isLoading) {
+    if (!btn) return;
+    if (isLoading) {
+      if (btn.dataset.loading !== "1") {
+        if (btn.dataset.idleHtml === undefined) {
+          btn.dataset.idleHtml = btn.innerHTML;
+        }
+        const baseText = (btn.textContent || "Processing").trim().replace(/\.{2,}$/, "");
+        btn.textContent = "";
+        btn.appendChild(document.createTextNode(baseText));
+        const dots = document.createElement("span");
+        dots.className = "btn-dots";
+        dots.setAttribute("aria-hidden", "true");
+        dots.innerHTML = "<span>.</span><span>.</span><span>.</span>";
+        btn.appendChild(dots);
+        btn.dataset.loading = "1";
+      }
+      btn.disabled = true;
+      btn.classList.add("is-loading");
+      btn.setAttribute("aria-busy", "true");
+    } else {
+      if (_pageUnloading) return;
+      if (btn.dataset.idleHtml !== undefined) {
+        btn.innerHTML = btn.dataset.idleHtml;
+        delete btn.dataset.idleHtml;
+      }
+      btn.disabled = false;
+      btn.classList.remove("is-loading");
+      btn.removeAttribute("aria-busy");
+      delete btn.dataset.loading;
+    }
+  }
+
+  function armTriggerButton(btn) {
+    if (!isTrackableButton(btn)) return;
+    if (btn.dataset.loading !== "1") {
+      btn.dataset.idleHtml = btn.innerHTML;
+    }
+    _activeTriggerBtn = btn;
+    setTimeout(() => {
+      if (_activeTriggerBtn === btn) _activeTriggerBtn = null;
+    }, 0);
+  }
+
+  async function withTrackedButton(explicitBtn, fn) {
+    const btn = explicitBtn || _activeTriggerBtn;
+    const trackable = Boolean(btn && isTrackableButton(btn));
+    if (trackable) {
+      btn._pendingOps = (btn._pendingOps || 0) + 1;
+      setButtonLoading(btn, true);
+    }
+    try {
+      return await fn();
+    } finally {
+      if (trackable) {
+        setTimeout(() => {
+          btn._pendingOps = Math.max(0, (btn._pendingOps || 1) - 1);
+          if (btn._pendingOps === 0) {
+            setButtonLoading(btn, false);
+          }
+        }, 80);
+      }
+    }
+  }
+
+  window.addEventListener("beforeunload", () => {
+    _pageUnloading = true;
+  });
+
+  window.addEventListener("pageshow", () => {
+    _pageUnloading = false;
+    document.querySelectorAll('button[data-loading="1"], input[data-loading="1"]').forEach((btn) => {
+      btn._pendingOps = 0;
+      setButtonLoading(btn, false);
+    });
+  });
+
+  document.addEventListener(
+    "click",
+    (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest('button, input[type="submit"], input[type="button"]') : null;
+      if (!btn || !isTrackableButton(btn)) return;
+      if (btn.dataset.loading === "1" || btn.disabled) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      armTriggerButton(btn);
+    },
+    true
+  );
+
+  document.addEventListener(
+    "submit",
+    (e) => {
+      const form = e.target;
+      if (!form || !form.querySelector) return;
+      const submitter = e.submitter || form.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
+      if (submitter && isTrackableButton(submitter)) {
+        if (submitter.dataset.loading === "1" || submitter.disabled) {
+          e.preventDefault();
+          e.stopImmediatePropagation();
+          return;
+        }
+        armTriggerButton(submitter);
+      }
+    },
+    true
+  );
+
+  document.addEventListener("submit", (e) => {
+    if (e.defaultPrevented) return;
+    const form = e.target;
+    if (!form || !form.querySelector) return;
+    const submitter = e.submitter || form.querySelector('button[type="submit"], button:not([type]), input[type="submit"]');
+    if (submitter && isTrackableButton(submitter)) {
+      setButtonLoading(submitter, true);
+    }
+  });
+
   function getCsrfToken() {
     const meta = document.querySelector('meta[name="csrf-token"]');
     return meta ? meta.getAttribute("content") || "" : "";
   }
 
   async function apiFetch(url, options = {}) {
-    const headers = Object.assign(
-      { "Content-Type": "application/json" },
-      options.headers || {}
-    );
-    const method = (options.method || "GET").toUpperCase();
-    if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
-      const csrf = getCsrfToken();
-      if (csrf) {
-        headers["X-CSRF-Token"] = csrf;
+    return withTrackedButton(options.button || null, async () => {
+      const fetchOpts = Object.assign({}, options);
+      delete fetchOpts.button;
+      const headers = Object.assign(
+        { "Content-Type": "application/json" },
+        fetchOpts.headers || {}
+      );
+      const method = (fetchOpts.method || "GET").toUpperCase();
+      if (["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+        const csrf = getCsrfToken();
+        if (csrf) {
+          headers["X-CSRF-Token"] = csrf;
+        }
       }
-    }
-    const resp = await fetch(url, Object.assign({}, options, { headers, credentials: "same-origin" }));
-    let data = {};
-    const ct = resp.headers.get("content-type") || "";
-    if (ct.includes("application/json")) {
-      data = await resp.json();
-    } else {
-      data = { detail: await resp.text() };
-    }
-    if (!resp.ok) {
-      let msg = data.message || `Request failed (${resp.status})`;
-      if (Array.isArray(data.detail)) {
-        msg = data.detail.map((item) => item.msg || JSON.stringify(item)).join("; ");
-      } else if (typeof data.detail === "string" && data.detail) {
-        msg = data.detail;
+      const resp = await fetch(url, Object.assign({}, fetchOpts, { headers, credentials: "same-origin" }));
+      let data = {};
+      const ct = resp.headers.get("content-type") || "";
+      if (ct.includes("application/json")) {
+        data = await resp.json();
+      } else {
+        data = { detail: await resp.text() };
       }
-      if (resp.status === 404 && msg === "Not Found") {
-        msg = `${method} ${url} returned 404 Not Found — the running Python server is still using old routes. Stop all running 'python run.py' processes on port 8000, restart 'python run.py', then refresh.`;
+      if (!resp.ok) {
+        let msg = data.message || `Request failed (${resp.status})`;
+        if (Array.isArray(data.detail)) {
+          msg = data.detail.map((item) => item.msg || JSON.stringify(item)).join("; ");
+        } else if (typeof data.detail === "string" && data.detail) {
+          msg = data.detail;
+        }
+        if (resp.status === 404 && msg === "Not Found") {
+          msg = `${method} ${url} returned 404 Not Found — the running Python server is still using old routes. Stop all running 'python run.py' processes on port 8000, restart 'python run.py', then refresh.`;
+        }
+        throw new Error(msg);
       }
-      throw new Error(msg);
-    }
-    if (["POST", "PUT", "PATCH", "DELETE"].includes(method) && typeof BroadcastChannel === "function") {
-      try {
-        new BroadcastChannel("cookies-ctf-live").postMessage({ ts: Date.now() });
-      } catch (_bcErr) {
-        // ignore
+      if (["POST", "PUT", "PATCH", "DELETE"].includes(method) && typeof BroadcastChannel === "function") {
+        try {
+          new BroadcastChannel("cookies-ctf-live").postMessage({ ts: Date.now() });
+        } catch (_bcErr) {
+          // ignore
+        }
       }
-    }
-    return data;
+      return data;
+    });
   }
 
   function showNotice(targetId, kind, message) {
@@ -80,73 +232,75 @@
       return;
     }
 
-    try {
-      const chData = await apiFetch("/api/v1/devices/challenge", {
-        method: "POST",
-        body: JSON.stringify({ purpose: "register" }),
-      });
+    return withTrackedButton(_activeTriggerBtn, async () => {
+      try {
+        const chData = await apiFetch("/api/v1/devices/challenge", {
+          method: "POST",
+          body: JSON.stringify({ purpose: "register" }),
+        });
 
-      let credentialId = "";
-      let publicKeyB64 = "";
-      let attestationType = "webauthn";
+        let credentialId = "";
+        let publicKeyB64 = "";
+        let attestationType = "webauthn";
 
-      if (window.PublicKeyCredential && navigator.credentials) {
-        try {
-          const cred = await navigator.credentials.create({
-            publicKey: {
-              challenge: b64UrlToUint8Array(chData.challenge_b64),
-              rp: chData.rp,
-              user: {
-                id: b64UrlToUint8Array(chData.user.id),
-                name: chData.user.name,
-                displayName: chData.user.displayName,
+        if (window.PublicKeyCredential && navigator.credentials) {
+          try {
+            const cred = await navigator.credentials.create({
+              publicKey: {
+                challenge: b64UrlToUint8Array(chData.challenge_b64),
+                rp: chData.rp,
+                user: {
+                  id: b64UrlToUint8Array(chData.user.id),
+                  name: chData.user.name,
+                  displayName: chData.user.displayName,
+                },
+                pubKeyCredParams: [
+                  { type: "public-key", alg: -7 },
+                  { type: "public-key", alg: -257 },
+                ],
+                timeout: 45000,
+                attestation: "none",
               },
-              pubKeyCredParams: [
-                { type: "public-key", alg: -7 },
-                { type: "public-key", alg: -257 },
-              ],
-              timeout: 45000,
-              attestation: "none",
-            },
-          });
-          credentialId = cred.id;
-          publicKeyB64 = arrayBufferToB64Url(cred.response.attestationObject);
-        } catch (webauthnErr) {
-          // Fallback only when browser/environment lacks hardware/platform authenticator
-          const keyPair = await crypto.subtle.generateKey(
-            { name: "ECDSA", namedCurve: "P-256" },
-            true,
-            ["sign", "verify"]
-          );
-          const exported = await crypto.subtle.exportKey("spki", keyPair.publicKey);
+            });
+            credentialId = cred.id;
+            publicKeyB64 = arrayBufferToB64Url(cred.response.attestationObject);
+          } catch (webauthnErr) {
+            // Fallback only when browser/environment lacks hardware/platform authenticator
+            const keyPair = await crypto.subtle.generateKey(
+              { name: "ECDSA", namedCurve: "P-256" },
+              true,
+              ["sign", "verify"]
+            );
+            const exported = await crypto.subtle.exportKey("spki", keyPair.publicKey);
+            const randBytes = new Uint8Array(16);
+            crypto.getRandomValues(randBytes);
+            credentialId = "bk_" + arrayBufferToB64Url(randBytes.buffer);
+            publicKeyB64 = arrayBufferToB64Url(exported);
+            attestationType = "browser-key";
+          }
+        } else {
           const randBytes = new Uint8Array(16);
           crypto.getRandomValues(randBytes);
           credentialId = "bk_" + arrayBufferToB64Url(randBytes.buffer);
-          publicKeyB64 = arrayBufferToB64Url(exported);
           attestationType = "browser-key";
         }
-      } else {
-        const randBytes = new Uint8Array(16);
-        crypto.getRandomValues(randBytes);
-        credentialId = "bk_" + arrayBufferToB64Url(randBytes.buffer);
-        attestationType = "browser-key";
-      }
 
-      const res = await apiFetch("/api/v1/devices/enroll", {
-        method: "POST",
-        body: JSON.stringify({
-          label,
-          credential_id: credentialId,
-          public_key_b64: publicKeyB64,
-          attestation_type: attestationType,
-          challenge_b64: chData.challenge_b64,
-        }),
-      });
-      showNotice(noticeId, "success", res.message);
-      setTimeout(() => window.location.reload(), 900);
-    } catch (err) {
-      showNotice(noticeId, "error", err.message);
-    }
+        const res = await apiFetch("/api/v1/devices/enroll", {
+          method: "POST",
+          body: JSON.stringify({
+            label,
+            credential_id: credentialId,
+            public_key_b64: publicKeyB64,
+            attestation_type: attestationType,
+            challenge_b64: chData.challenge_b64,
+          }),
+        });
+        showNotice(noticeId, "success", res.message);
+        setTimeout(() => window.location.reload(), 900);
+      } catch (err) {
+        showNotice(noticeId, "error", err.message);
+      }
+    });
   }
 
   async function logout() {
@@ -158,21 +312,23 @@
     }
   }
 
-  async function apiUpload(url, formData) {
-    const headers = {};
-    const csrf = getCsrfToken();
-    if (csrf) headers["X-CSRF-Token"] = csrf;
-    const resp = await fetch(url, {
-      method: "POST",
-      headers,
-      body: formData,
-      credentials: "same-origin",
+  async function apiUpload(url, formData, options = {}) {
+    return withTrackedButton(options.button || null, async () => {
+      const headers = {};
+      const csrf = getCsrfToken();
+      if (csrf) headers["X-CSRF-Token"] = csrf;
+      const resp = await fetch(url, {
+        method: "POST",
+        headers,
+        body: formData,
+        credentials: "same-origin",
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data.detail || `Upload failed (${resp.status})`);
+      }
+      return data;
     });
-    const data = await resp.json().catch(() => ({}));
-    if (!resp.ok) {
-      throw new Error(data.detail || `Upload failed (${resp.status})`);
-    }
-    return data;
   }
 
   let _countdownSkewMs = 0;
@@ -545,6 +701,7 @@
     closePopup,
     refreshLiveNow,
     setTheme,
+    setButtonLoading,
     deleteMyTeam,
     logout,
   };

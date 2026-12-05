@@ -20,7 +20,7 @@
       }
     })();
   </script>
-  <link rel="stylesheet" href="/static/css/welcome.css?v=20261205">
+  <link rel="stylesheet" href="/static/css/welcome.css?v=20261205b">
 </head>
 <body>
   <div class="wc-page">
@@ -247,9 +247,12 @@ points_awarded: +150
       const btn = document.getElementById("welcome-login-btn");
       if (btn) {
         btn.addEventListener("click", function () {
+          btn.classList.add("is-loading");
           btn.setAttribute("aria-busy", "true");
           const span = btn.querySelector("span");
-          if (span) span.textContent = "Opening...";
+          if (span) {
+            span.innerHTML = 'Opening<span class="wc-btn-dots" aria-hidden="true"><span>.</span><span>.</span><span>.</span></span>';
+          }
         });
       }
     })();

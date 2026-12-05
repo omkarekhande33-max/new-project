@@ -314,9 +314,34 @@ body {
   outline-offset: 3px;
 }
 
-.wc-login-btn[aria-busy="true"] {
-  opacity: 0.8;
+.wc-login-btn[aria-busy="true"],
+.wc-login-btn.is-loading {
+  opacity: 0.68;
+  filter: brightness(1.18);
+  cursor: wait;
   pointer-events: none;
+}
+
+.wc-btn-dots span {
+  display: inline-block;
+  animation: wc-dot-blink 1.2s infinite ease-in-out both;
+}
+
+.wc-btn-dots span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.wc-btn-dots span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+@keyframes wc-dot-blink {
+  0%, 80%, 100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
 }
 
 /* Main Hero Layout */
