@@ -11,7 +11,18 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Michroma&display=swap">
-  <link rel="stylesheet" href="/static/css/cookies.css?v=20261204">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("cookies_ctf_theme");
+        var theme = (saved === "light" || saved === "light-dark" || saved === "dark") ? saved : "light";
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (_e) {
+        document.documentElement.setAttribute("data-theme", "light");
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/css/cookies.css?v=20261205">
 </head>
 <body data-server-utc="{{ server_time_utc }}"
       data-user-id="{{ auth.user_id if auth else '' }}"
@@ -56,6 +67,11 @@
       </nav>
 
       <div class="nav-actions">
+        <div class="theme-switcher" role="group" aria-label="Theme mode">
+          <button type="button" class="theme-btn" data-theme-choice="light">Light</button>
+          <button type="button" class="theme-btn" data-theme-choice="light-dark">Light Dark</button>
+          <button type="button" class="theme-btn" data-theme-choice="dark">Dark</button>
+        </div>
         {% if auth %}
           <span class="badge badge-cocoa">{{ auth.display_name }}</span>
           {% if auth.status != 'active' %}
@@ -85,12 +101,12 @@
   <div id="live-toast"
        role="status"
        aria-live="polite"
-       style="position:fixed; right:1.25rem; bottom:1.25rem; z-index:90; display:none; max-width:340px; padding:0.75rem 1rem; border-radius:8px; background:#422a1e; color:#ffffff; box-shadow:0 6px 20px rgba(35,31,32,0.2); font-size:0.88rem; font-weight:600;"></div>
+       style="position:fixed; right:1.25rem; bottom:1.25rem; z-index:90; display:none; max-width:340px; padding:0.75rem 1rem; border-radius:8px; background:var(--toast-bg); color:var(--toast-text); box-shadow:0 6px 20px rgba(0,0,0,0.28); font-size:0.88rem; font-weight:600;"></div>
 
   <div id="live-popup-modal"
        role="dialog"
        aria-modal="true"
-       style="position:fixed; inset:0; z-index:120; display:none; align-items:center; justify-content:center; padding:1rem; background:rgba(35,31,32,0.52);">
+       style="position:fixed; inset:0; z-index:120; display:none; align-items:center; justify-content:center; padding:1rem; background:var(--modal-backdrop);">
     <div class="card" style="max-width:460px; width:100%; border:2px solid var(--cocoa); box-shadow:0 16px 40px rgba(35,31,32,0.25);">
       <div class="flex-between mb-1">
         <span id="live-popup-badge" class="badge badge-purple">NEW MESSAGE</span>
@@ -104,7 +120,7 @@
     </div>
   </div>
 
-  <script src="/static/js/app.js?v=20261204"></script>
+  <script src="/static/js/app.js?v=20261205"></script>
   {% block scripts %}{% endblock %}
 </body>
 </html>

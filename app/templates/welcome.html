@@ -9,7 +9,18 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:ital,wght@0,400;0,500;0,600;0,700;1,700&family=Michroma&display=swap">
-  <link rel="stylesheet" href="/static/css/welcome.css?v=20261204g">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem("cookies_ctf_theme");
+        var theme = (saved === "light" || saved === "light-dark" || saved === "dark") ? saved : "dark";
+        document.documentElement.setAttribute("data-theme", theme);
+      } catch (_e) {
+        document.documentElement.setAttribute("data-theme", "dark");
+      }
+    })();
+  </script>
+  <link rel="stylesheet" href="/static/css/welcome.css?v=20261205">
 </head>
 <body>
   <div class="wc-page">
@@ -158,14 +169,21 @@ points_awarded: +150
           <span class="wc-brand-name">COOKIES <span>CTF</span></span>
         </a>
 
-        <a href="/login" id="welcome-login-btn" class="wc-login-btn">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
-            <polyline points="10 17 15 12 10 7"/>
-            <line x1="15" y1="12" x2="3" y2="12"/>
-          </svg>
-          <span>Login</span>
-        </a>
+        <div class="wc-header-actions">
+          <div class="wc-theme-switcher" role="group" aria-label="Theme mode">
+            <button type="button" class="wc-theme-btn" data-theme-choice="light">Light</button>
+            <button type="button" class="wc-theme-btn" data-theme-choice="light-dark">Light Dark</button>
+            <button type="button" class="wc-theme-btn" data-theme-choice="dark">Dark</button>
+          </div>
+          <a href="/login" id="welcome-login-btn" class="wc-login-btn">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+              <polyline points="10 17 15 12 10 7"/>
+              <line x1="15" y1="12" x2="3" y2="12"/>
+            </svg>
+            <span>Login</span>
+          </a>
+        </div>
       </div>
     </header>
 
@@ -205,6 +223,27 @@ points_awarded: +150
 
   <script>
     (function () {
+      function syncWelcomeThemes(theme) {
+        document.querySelectorAll(".wc-theme-btn[data-theme-choice]").forEach(function (el) {
+          var active = el.getAttribute("data-theme-choice") === theme;
+          el.classList.toggle("active", active);
+          el.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+      }
+      var cur = document.documentElement.getAttribute("data-theme") || "dark";
+      syncWelcomeThemes(cur);
+      document.addEventListener("click", function (e) {
+        var target = e.target && e.target.closest ? e.target.closest(".wc-theme-btn[data-theme-choice]") : null;
+        if (!target) return;
+        var next = target.getAttribute("data-theme-choice");
+        if (!next) return;
+        document.documentElement.setAttribute("data-theme", next);
+        try {
+          localStorage.setItem("cookies_ctf_theme", next);
+        } catch (_e) {}
+        syncWelcomeThemes(next);
+      });
+
       const btn = document.getElementById("welcome-login-btn");
       if (btn) {
         btn.addEventListener("click", function () {

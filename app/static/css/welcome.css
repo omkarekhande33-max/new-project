@@ -231,6 +231,48 @@ body {
   color: var(--wc-orange);
 }
 
+.wc-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+}
+
+.wc-theme-switcher {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 999px;
+  background: rgba(16, 10, 8, 0.65);
+  border: 1px solid rgba(244, 139, 41, 0.4);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.wc-theme-btn {
+  border: none;
+  background: transparent;
+  color: rgba(240, 233, 223, 0.78);
+  font-family: var(--font-site);
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 0.34rem 0.62rem;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.wc-theme-btn:hover {
+  color: #ffffff;
+}
+
+.wc-theme-btn.active {
+  background: #f48b29;
+  color: #160904;
+}
+
 /* Chamfered Crisp Vector Login Button */
 .wc-login-btn {
   position: relative;
@@ -628,4 +670,107 @@ body {
   .wc-login-btn:hover {
     transform: none;
   }
+}
+
+/* Welcome Theme Modes: Light Dark & Light */
+html[data-theme="light-dark"] .wc-page {
+  background:
+    radial-gradient(ellipse 62% 52% at 50% 39%, rgba(244, 139, 41, 0.18) 0%, rgba(118, 56, 22, 0.16) 40%, rgba(36, 32, 40, 0.96) 72%, #242028 100%),
+    linear-gradient(180deg, #252129 0%, #2d262c 55%, #372a25 100%);
+}
+
+html[data-theme="light"] body {
+  background-color: #faf6f0;
+  color: #231f20;
+}
+
+html[data-theme="light"] .wc-page {
+  background:
+    radial-gradient(ellipse 70% 45% at 50% 36%, rgba(244, 139, 41, 0.16) 0%, rgba(235, 220, 200, 0.35) 48%, #faf6f0 100%),
+    linear-gradient(180deg, #faf6f0 0%, #f3ece1 100%);
+}
+
+html[data-theme="light"] .wc-header {
+  border-bottom-color: rgba(92, 61, 46, 0.22);
+}
+
+html[data-theme="light"] .wc-brand {
+  color: #231f20;
+  text-shadow: none;
+}
+
+html[data-theme="light"] .wc-brand-name span {
+  color: #9e4b12;
+}
+
+html[data-theme="light"] .wc-theme-switcher {
+  background: #efe6dc;
+  border-color: #c8bcb0;
+}
+
+html[data-theme="light"] .wc-theme-btn {
+  color: #5e5650;
+}
+
+html[data-theme="light"] .wc-theme-btn:hover {
+  color: #231f20;
+}
+
+html[data-theme="light"] .wc-theme-btn.active {
+  background: #5c3d2e;
+  color: #ffffff;
+}
+
+html[data-theme="light"] .wc-login-btn {
+  background: #5c3d2e;
+  border-color: #422a1e;
+  color: #ffffff;
+  box-shadow: 0 4px 14px rgba(66, 42, 30, 0.2);
+}
+
+html[data-theme="light"] .wc-login-btn:hover {
+  background: #422a1e;
+}
+
+html[data-theme="light"] .wc-mascot-img {
+  border-radius: 24px;
+  mask-image: radial-gradient(ellipse 78% 76% at 50% 50%, #000 58%, transparent 100%);
+  -webkit-mask-image: radial-gradient(ellipse 78% 76% at 50% 50%, #000 58%, transparent 100%);
+}
+
+html[data-theme="light"] .wc-welcome-eyebrow,
+html[data-theme="light"] .wc-tagline,
+html[data-theme="light"] .wc-desc {
+  color: #231f20;
+  text-shadow: none;
+}
+
+html[data-theme="light"] .wc-welcome-eyebrow::before,
+html[data-theme="light"] .wc-welcome-eyebrow::after,
+html[data-theme="light"] .wc-tagline-row::before,
+html[data-theme="light"] .wc-tagline-row::after {
+  background: rgba(92, 61, 46, 0.35);
+}
+
+html[data-theme="light"] .wc-word-silver {
+  background: linear-gradient(180deg, #3b261c 10%, #5c3d2e 55%, #84583f 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-stroke: 0;
+}
+
+html[data-theme="light"] .wc-title {
+  filter: drop-shadow(0 4px 14px rgba(92, 61, 46, 0.16));
+}
+
+html[data-theme="light"] .wc-code-bg {
+  color: rgba(92, 61, 46, 0.14);
+}
+
+html[data-theme="light"] .wc-code-col.right {
+  color: rgba(92, 61, 46, 0.12);
+}
+
+html[data-theme="light"] .wc-horizon-wrap {
+  opacity: 0.22;
 }

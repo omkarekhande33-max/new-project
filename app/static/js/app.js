@@ -446,7 +446,47 @@
     return `${day} ${mon} ${yr}, ${h12}:${min} ${ampm} UTC`;
   }
 
+  const VALID_THEMES = ["light", "light-dark", "dark"];
+
+  function syncThemeButtons(theme) {
+    document.querySelectorAll(".theme-btn[data-theme-choice]").forEach((btn) => {
+      const active = btn.getAttribute("data-theme-choice") === theme;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+  }
+
+  function setTheme(theme) {
+    const resolved = VALID_THEMES.includes(theme) ? theme : "light";
+    document.documentElement.setAttribute("data-theme", resolved);
+    try {
+      localStorage.setItem("cookies_ctf_theme", resolved);
+    } catch (_e) {
+      // ignore storage errors
+    }
+    syncThemeButtons(resolved);
+    return resolved;
+  }
+
+  function initThemeSwitcher() {
+    const current = document.documentElement.getAttribute("data-theme") || "light";
+    syncThemeButtons(VALID_THEMES.includes(current) ? current : "light");
+    document.addEventListener("click", (e) => {
+      const btn = e.target && e.target.closest ? e.target.closest(".theme-btn[data-theme-choice]") : null;
+      if (!btn) return;
+      const choice = btn.getAttribute("data-theme-choice");
+      if (choice) setTheme(choice);
+    });
+    window.addEventListener("storage", (e) => {
+      if (e.key === "cookies_ctf_theme" && e.newValue && VALID_THEMES.includes(e.newValue)) {
+        document.documentElement.setAttribute("data-theme", e.newValue);
+        syncThemeButtons(e.newValue);
+      }
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", () => {
+    initThemeSwitcher();
     initCountdowns();
     initLiveSync();
     const modal = document.getElementById("live-popup-modal");
@@ -492,6 +532,7 @@
     showPopup,
     closePopup,
     refreshLiveNow,
+    setTheme,
     deleteMyTeam,
     logout,
   };

@@ -296,11 +296,23 @@ class PlatformIntegrationTests(unittest.TestCase):
         self.assertIn("Crack challenges, collect flags", home_r.text)
         self.assertIn('href="/login"', home_r.text)
         self.assertNotIn('href="/register"', home_r.text)
+        for mode in ('data-theme-choice="light"', 'data-theme-choice="light-dark"', 'data-theme-choice="dark"'):
+            self.assertIn(mode, home_r.text)
+            self.assertIn(mode, login_r.text)
         self.assertRegex(s.get("/overview").text, r"\d{2} [A-Za-z]{3} \d{4}, \d{2}:\d{2} (AM|PM) UTC")
         css_r = s.get("/static/css/cookies.css")
         self.assertEqual(css_r.status_code, 200)
         self.assertIn("--font-site", css_r.text)
         self.assertNotIn("JetBrains Mono", css_r.text)
+        for theme_sel in ('html[data-theme="light"]', 'html[data-theme="light-dark"]', 'html[data-theme="dark"]'):
+            self.assertIn(theme_sel, css_r.text)
+        wcss_r = s.get("/static/css/welcome.css")
+        self.assertEqual(wcss_r.status_code, 200)
+        self.assertIn('html[data-theme="light-dark"]', wcss_r.text)
+        self.assertIn('html[data-theme="light"]', wcss_r.text)
+        js_r = s.get("/static/js/app.js")
+        self.assertEqual(js_r.status_code, 200)
+        self.assertIn("setTheme", js_r.text)
 
         # Authenticated users hitting "/" redirect directly to their workspace
         alice_sess, _ = self._login_session("alice@cookiesctf.local", "Participant#2026!")
