@@ -284,6 +284,7 @@ class PlatformIntegrationTests(unittest.TestCase):
         login_r = s.get("/login")
         self.assertNotIn('href="/register"', login_r.text)
         self.assertNotIn("Register here", login_r.text)
+        self.assertIn('id="toggle-login-password"', login_r.text)
         self.assertNotIn('href="/register"', s.get("/overview").text)
         home_r = s.get("/")
         self.assertIn("fonts.googleapis.com", home_r.headers.get("content-security-policy", ""))

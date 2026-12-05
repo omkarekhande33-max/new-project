@@ -546,6 +546,45 @@ textarea.form-control {
   margin-top: 0.25rem;
 }
 
+.password-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-input-wrap .form-control {
+  padding-right: 2.65rem;
+}
+
+.password-toggle-btn {
+  position: absolute;
+  right: 0.45rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.password-toggle-btn:hover {
+  color: var(--text-charcoal);
+  background-color: var(--bg-oat);
+}
+
+.password-toggle-btn:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 1px;
+}
+
 /* Tables */
 .table-wrap {
   overflow-x: auto;
