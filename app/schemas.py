@@ -142,7 +142,7 @@ class AdminChallengeCreateRequest(StrictModel):
     points: int = Field(ge=10, le=5000)
     sort_order: int = Field(default=1, ge=1, le=100)
     statement: str = Field(min_length=5, max_length=10000)
-    service_url: str = Field(default="", max_length=500)
+    service_url: str = Field(default="", max_length=2000)
     flag_mode: Literal["team_specific", "shared"] = "shared"
     shared_flag: str | None = Field(default=None, max_length=256)
     hints: list[str | ChallengeHintInput] = Field(default_factory=list, max_length=5)
@@ -160,7 +160,7 @@ class AdminChallengeUpdateRequest(StrictModel):
     points: int | None = Field(default=None, ge=10, le=5000)
     sort_order: int | None = Field(default=None, ge=1, le=100)
     statement: str | None = Field(default=None, min_length=5, max_length=10000)
-    service_url: str | None = Field(default=None, max_length=500)
+    service_url: str | None = Field(default=None, max_length=2000)
     hints: list[str | ChallengeHintInput] | None = Field(default=None, max_length=5)
     official_writeup: str | None = Field(default=None, max_length=20000)
     expected_solve_path: str | None = Field(default=None, max_length=4000)

@@ -111,8 +111,8 @@
           </div>
         </div>
         <div class="form-group">
-          <label class="form-label" for="ed-service">Service URL (optional)</label>
-          <input class="form-control mono" id="ed-service">
+          <label class="form-label" for="ed-service">Challenge URL(s) (optional, one per line)</label>
+          <textarea class="form-control mono" id="ed-service" rows="2" placeholder="https://challenge.example.com (one per line for multiple)"></textarea>
         </div>
         <div class="form-group">
           <label class="form-label" for="ed-stmt">Statement</label>
@@ -148,8 +148,8 @@
       <h3 style="font-size:0.95rem;">Attach Private Challenge Artifact</h3>
       <div id="ed-files-list" class="muted mb-2" style="font-size:0.84rem;"></div>
       <form id="upload-artifact-form" style="display:flex; gap:0.5rem; align-items:center; flex-wrap:wrap;">
-        <input type="file" id="ed-file-input" required>
-        <button type="submit" class="btn btn-secondary btn-sm">Upload Artifact</button>
+        <input type="file" id="ed-file-input" multiple required>
+        <button type="submit" id="ed-upload-btn" class="btn btn-secondary btn-sm">Upload Artifact(s)</button>
       </form>
     </div>
 
@@ -217,6 +217,15 @@
           <input class="form-control mono" id="ch-shared-flag" required placeholder="COOKIES{...}">
         </div>
         <div class="form-group">
+          <label class="form-label" for="ch-service">Challenge URL(s) (optional)</label>
+          <textarea class="form-control mono" id="ch-service" rows="2" placeholder="https://challenge.example.com (one URL per line for multiple)"></textarea>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="ch-files">Challenge Files (optional, one or more)</label>
+          <input class="form-control" type="file" id="ch-files" multiple>
+          <div id="ch-files-summary" class="muted" style="font-size:0.78rem; margin-top:0.25rem;"></div>
+        </div>
+        <div class="form-group">
           <label class="form-label" for="ch-stmt">Player-Facing Statement</label>
           <textarea class="form-control" id="ch-stmt" rows="3" required></textarea>
         </div>
@@ -235,7 +244,7 @@
           </div>
           {% endfor %}
         </div>
-        <button type="submit" class="btn btn-primary" style="width:100%;">Create Challenge</button>
+        <button type="submit" id="create-challenge-btn" class="btn btn-primary" style="width:100%;">Create Challenge</button>
       </form>
     </div>
   </div>
@@ -299,6 +308,27 @@ function populateHints(prefix, hints) {
   }
 }
 
+async function uploadChallengeFiles(chId, files, btnEl, defaultLabel) {
+  for (let i = 0; i < files.length; i++) {
+    if (btnEl) btnEl.textContent = `Uploading file ${i + 1}/${files.length}...`;
+    const fd = new FormData();
+    fd.append("file", files[i]);
+    await CookiesCTF.apiUpload(`/api/v1/admin/challenges/${chId}/files`, fd);
+  }
+  if (btnEl && defaultLabel) btnEl.textContent = defaultLabel;
+}
+
+const chFilesInput = document.getElementById("ch-files");
+const chFilesSummary = document.getElementById("ch-files-summary");
+if (chFilesInput && chFilesSummary) {
+  chFilesInput.addEventListener("change", () => {
+    const files = Array.from(chFilesInput.files || []);
+    chFilesSummary.textContent = files.length
+      ? `Selected (${files.length}): ` + files.map((f) => f.name).join(", ")
+      : "";
+  });
+}
+
 document.getElementById("create-challenge-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   let slugVal = slugifyTitle(chSlugInput.value || chTitleInput.value);
@@ -312,6 +342,8 @@ document.getElementById("create-challenge-form").addEventListener("submit", asyn
     CookiesCTF.showNotice("ch-admin-notice", "error", "Please enter the static flag for this challenge.");
     return;
   }
+  const createBtn = document.getElementById("create-challenge-btn");
+  const files = Array.from(chFilesInput ? chFilesInput.files : []);
   const hintsList = collectHints("ch");
   const body = {
     wave_id: parseInt(document.getElementById("ch-wave").value, 10),
@@ -322,20 +354,35 @@ document.getElementById("create-challenge-form").addEventListener("submit", asyn
     points: parseInt(document.getElementById("ch-pts").value, 10),
     sort_order: parseInt(document.getElementById("ch-sort").value, 10),
     author_name: document.getElementById("ch-author").value.trim(),
+    service_url: document.getElementById("ch-service").value.trim(),
     flag_mode: "shared",
     shared_flag: staticFlag,
     status: document.getElementById("ch-status").value,
     statement: document.getElementById("ch-stmt").value.trim(),
     hints: hintsList,
   };
+  createBtn.disabled = true;
+  createBtn.textContent = "Creating...";
   try {
-    await CookiesCTF.apiFetch("/api/v1/admin/challenges", {
+    const created = await CookiesCTF.apiFetch("/api/v1/admin/challenges", {
       method: "POST",
       body: JSON.stringify(body),
     });
+    if (files.length && created && created.id) {
+      try {
+        await uploadChallengeFiles(created.id, files, createBtn, "Create Challenge");
+      } catch (uploadErr) {
+        CookiesCTF.showNotice("ch-admin-notice", "error", `Challenge #${created.id} created, but file upload failed: ${uploadErr.message}`);
+        createBtn.disabled = false;
+        createBtn.textContent = "Create Challenge";
+        return;
+      }
+    }
     window.location.reload();
   } catch (err) {
     CookiesCTF.showNotice("ch-admin-notice", "error", err.message);
+    createBtn.disabled = false;
+    createBtn.textContent = "Create Challenge";
   }
 });
 
@@ -421,15 +468,19 @@ document.getElementById("upload-artifact-form").addEventListener("submit", async
   e.preventDefault();
   const chId = document.getElementById("ed-id").value;
   const fileInput = document.getElementById("ed-file-input");
+  const uploadBtn = document.getElementById("ed-upload-btn");
   if (!fileInput.files.length) return;
-  const fd = new FormData();
-  fd.append("file", fileInput.files[0]);
+  uploadBtn.disabled = true;
   try {
-    await CookiesCTF.apiUpload(`/api/v1/admin/challenges/${chId}/files`, fd);
+    await uploadChallengeFiles(chId, Array.from(fileInput.files), uploadBtn, "Upload Artifact(s)");
+    fileInput.value = "";
     await loadChallengeEditor(chId);
-    CookiesCTF.showNotice("ch-admin-notice", "success", "Artifact uploaded to private storage.");
+    CookiesCTF.showNotice("ch-admin-notice", "success", "Artifact(s) uploaded to private storage.");
   } catch (err) {
     CookiesCTF.showNotice("ch-admin-notice", "error", err.message);
+  } finally {
+    uploadBtn.disabled = false;
+    uploadBtn.textContent = "Upload Artifact(s)";
   }
 });
 

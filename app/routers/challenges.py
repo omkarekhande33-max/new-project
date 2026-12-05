@@ -229,6 +229,9 @@ def get_challenge_detail(challenge_id: int, ctx: AuthContext = Depends(require_a
                 team_id=ctx.team_id,
             )
 
+        raw_service_url = str(row["service_url"] or "")
+        service_urls = [u.strip() for u in raw_service_url.replace(",", "\n").splitlines() if u.strip()]
+
         return {
             "id": row["id"],
             "slug": row["slug"],
@@ -242,7 +245,8 @@ def get_challenge_detail(challenge_id: int, ctx: AuthContext = Depends(require_a
             "wave_name": row["wave_name"],
             "author_name": row["author_name"] or "",
             "statement": row["statement"],
-            "service_url": row["service_url"],
+            "service_url": raw_service_url,
+            "service_urls": service_urls,
             "hints": hints_payload,
             "hint_cost": HINT_PENALTY_POINTS,
             "files": [dict(f) for f in files],

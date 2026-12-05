@@ -886,6 +886,8 @@ class PlatformIntegrationTests(unittest.TestCase):
         # Admin creating a challenge with status='published' + hints makes it immediately visible to participants
         admin_ch_html = admin_ok.get("/admin/challenges").text
         self.assertIn('id="ch-author"', admin_ch_html)
+        self.assertIn('id="ch-service"', admin_ch_html)
+        self.assertIn('id="ch-files"', admin_ch_html)
         self.assertIn('id="ch-hint-1-text"', admin_ch_html)
         self.assertIn('id="ch-hint-1-cost"', admin_ch_html)
         self.assertIn('id="ch-hint-3-text"', admin_ch_html)
@@ -903,6 +905,7 @@ class PlatformIntegrationTests(unittest.TestCase):
                 "difficulty": "Easy",
                 "points": 125,
                 "author_name": "Chef Cookie",
+                "service_url": "https://alpha.cookiesctf.local\nhttps://beta.cookiesctf.local",
                 "statement": "Created directly as published and visible to participants immediately.",
                 "flag_mode": "shared",
                 "shared_flag": "COOKIES{instant_live}",
@@ -924,6 +927,8 @@ class PlatformIntegrationTests(unittest.TestCase):
         r_pub_detail = alice_restored.get(f"/challenges/{pub_ch_id}")
         self.assertEqual(r_pub_detail.status_code, 200)
         self.assertIn("Chef Cookie", r_pub_detail.text)
+        self.assertIn("https://alpha.cookiesctf.local", r_pub_detail.text)
+        self.assertIn("https://beta.cookiesctf.local", r_pub_detail.text)
         self.assertIn("Unlock Hint (-30 pts)", r_pub_detail.text)
 
         self.assertEqual(

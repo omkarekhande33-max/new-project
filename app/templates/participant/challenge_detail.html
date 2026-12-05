@@ -30,10 +30,18 @@
 
     <div class="card-subtle mt-2" style="white-space: pre-wrap;">{{ challenge.statement }}</div>
 
-    {% if challenge.service_url %}
+    {% if challenge.service_urls %}
     <div class="mt-2">
-      <strong>Target Service:</strong>
-      <a href="{{ challenge.service_url }}" target="_blank" rel="noopener noreferrer" class="mono">{{ challenge.service_url }}</a>
+      <strong>Target Service{{ "s" if challenge.service_urls|length > 1 else "" }}:</strong>
+      <div style="display:flex; flex-direction:column; gap:0.25rem; margin-top:0.25rem;">
+        {% for url in challenge.service_urls %}
+          {% if url.startswith("http://") or url.startswith("https://") %}
+            <a href="{{ url }}" target="_blank" rel="noopener noreferrer" class="mono">{{ url }}</a>
+          {% else %}
+            <code class="mono">{{ url }}</code>
+          {% endif %}
+        {% endfor %}
+      </div>
     </div>
     {% endif %}
 
