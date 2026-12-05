@@ -11,7 +11,7 @@
   </p>
   <div class="table-wrap mt-1">
     <table>
-      <thead><tr><th>Time (UTC)</th><th>Account</th><th>Submitting Team</th><th>Sanitized Investigation Metadata</th><th>Status</th><th>Action</th></tr></thead>
+      <thead><tr><th>Time (IST)</th><th>Account</th><th>Submitting Team</th><th>Sanitized Investigation Metadata</th><th>Status</th><th>Action</th></tr></thead>
       <tbody>
         {% for f in flag_sharing_alerts %}
         <tr>
@@ -38,7 +38,7 @@
   <h2 class="card-title">All Security Telemetry (Sanitized)</h2>
   <div class="table-wrap mt-1">
     <table>
-      <thead><tr><th>Time (UTC)</th><th>Severity</th><th>Event Type</th><th>User / Team</th><th>Metadata</th><th>State</th></tr></thead>
+      <thead><tr><th>Time (IST)</th><th>Severity</th><th>Event Type</th><th>User / Team</th><th>Metadata</th><th>State</th></tr></thead>
       <tbody>
         {% for e in security_events %}
         <tr>

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -26,13 +27,16 @@ TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
 templates = Jinja2Templates(directory=str(TEMPLATES_DIR))
 
 
+IST = timezone(timedelta(hours=5, minutes=30), name="IST")
+
+
 def format_display_time(value: Any) -> str:
-    """Format an ISO timestamp or datetime into 12-hour AM/PM UTC display."""
+    """Format an ISO timestamp or datetime into 12-hour AM/PM IST (India Time) display."""
     if value is None or value == "":
         return "—"
     try:
-        dt = parse_iso(value)
-        return dt.strftime("%d %b %Y, %I:%M %p UTC")
+        dt = parse_iso(value).astimezone(IST)
+        return dt.strftime("%d %b %Y, %I:%M %p IST")
     except Exception:
         return str(value)
 

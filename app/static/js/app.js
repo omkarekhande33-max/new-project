@@ -208,12 +208,23 @@
     });
   }
 
+  function updateServerClock() {
+    const el = document.querySelector('[data-live-section="server-time"]');
+    if (!el) return;
+    const nowIso = new Date(Date.now() + _countdownSkewMs).toISOString();
+    el.textContent = `Server Time: ${formatTime(nowIso)}`;
+  }
+
   function initCountdowns() {
     updateServerSkew();
     tickCountdowns();
+    updateServerClock();
     if (!_countdownStarted) {
       _countdownStarted = true;
-      setInterval(tickCountdowns, 1000);
+      setInterval(() => {
+        tickCountdowns();
+        updateServerClock();
+      }, 1000);
     }
   }
 
@@ -362,6 +373,7 @@
       }
 
       tickCountdowns();
+      updateServerClock();
       if (evtData && evtData.message && evtData.scope !== "manual") {
         showLiveToast(evtData.message);
       }
@@ -434,7 +446,7 @@
     if (!iso) return "—";
     const ms = Date.parse(iso);
     if (Number.isNaN(ms)) return String(iso);
-    const d = new Date(ms);
+    const d = new Date(ms + 330 * 60 * 1000);
     const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     const day = String(d.getUTCDate()).padStart(2, "0");
     const mon = months[d.getUTCMonth()];
@@ -443,7 +455,7 @@
     const ampm = h24 >= 12 ? "PM" : "AM";
     const h12 = String(h24 % 12 || 12).padStart(2, "0");
     const min = String(d.getUTCMinutes()).padStart(2, "0");
-    return `${day} ${mon} ${yr}, ${h12}:${min} ${ampm} UTC`;
+    return `${day} ${mon} ${yr}, ${h12}:${min} ${ampm} IST`;
   }
 
   const VALID_THEMES = ["light", "light-dark", "dark"];
