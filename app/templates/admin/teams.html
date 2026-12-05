@@ -74,7 +74,7 @@
           {{ "Remove Finalist" if t.qualified_for_final else "Mark Finalist" }}
         </button>
         {% if 'super_admin' in auth.roles %}
-        <button type="button" class="btn btn-danger btn-sm" onclick="deleteTeamAdmin({{ t.id }}, {{ t.name|tojson }})">Delete Team</button>
+        <button type="button" class="btn btn-danger btn-sm" data-team-id="{{ t.id }}" data-team-name="{{ t.name }}" onclick="deleteTeamAdmin(this)">Delete Team</button>
         {% endif %}
       </div>
     </div>
@@ -198,7 +198,11 @@ async function selectTopFinalists(eventId) {
 
 async function toggleFinalist(teamId, qualified) {
   const reason = prompt(`Audit reason to update finalist status for team #${teamId}:`, "Organizer finalist update");
-  if (!reason || reason.trim().length < 5) return;
+  if (reason === null) return;
+  if (reason.trim().length < 5) {
+    CookiesCTF.showNotice("roster-notice", "error", "Audit reason must be at least 5 characters.");
+    return;
+  }
   try {
     await CookiesCTF.apiFetch(`/api/v1/admin/teams/${teamId}/finalist`, {
       method: "POST",
@@ -210,10 +214,16 @@ async function toggleFinalist(teamId, qualified) {
   }
 }
 
-async function deleteTeamAdmin(teamId, teamName) {
+async function deleteTeamAdmin(btn) {
+  const teamId = Number(btn && btn.dataset ? btn.dataset.teamId : btn);
+  const teamName = (btn && btn.dataset && btn.dataset.teamName) ? btn.dataset.teamName : `#${teamId}`;
   if (!confirm(`Delete team "${teamName}" (#${teamId})? All team memberships, solves, scores, and invites will be permanently removed.`)) return;
   const reason = prompt(`Audit reason to delete team "${teamName}":`, "Deleted by Super Admin");
-  if (!reason || reason.trim().length < 3) return;
+  if (reason === null) return;
+  if (reason.trim().length < 3) {
+    CookiesCTF.showNotice("roster-notice", "error", "Audit reason must be at least 3 characters.");
+    return;
+  }
   try {
     await CookiesCTF.apiFetch(`/api/v1/admin/teams/${teamId}?reason=${encodeURIComponent(reason.trim())}`, {
       method: "DELETE",

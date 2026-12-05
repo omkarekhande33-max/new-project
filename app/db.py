@@ -60,10 +60,10 @@ def parse_iso(ts: str | datetime) -> datetime:
 class _PgCursorWrapper:
     """Wraps a psycopg cursor to expose sqlite3-compatible lastrowid & fetch methods."""
 
-    def __init__(self, cursor: Any, lastrowid: int | None = None) -> None:
+    def __init__(self, cursor: Any, lastrowid: int | None = None, rowcount: int | None = None) -> None:
         self._cur = cursor
         self.lastrowid = lastrowid
-        self.rowcount = getattr(cursor, "rowcount", 0)
+        self.rowcount = getattr(cursor, "rowcount", 0) if rowcount is None else rowcount
 
     def fetchone(self) -> Any:
         return self._cur.fetchone()
@@ -111,12 +111,13 @@ class PgConnectionWrapper:
 
         pg_sql, wants_id = self._convert_sql(sql)
         cur = self._conn.execute(pg_sql, params)
+        pg_rowcount = int(getattr(cur, "rowcount", 0) or 0)
         lastrowid = None
         if wants_id:
             row = cur.fetchone()
             if row is not None:
                 lastrowid = int(row["id"] if isinstance(row, dict) else row[0])
-        return _PgCursorWrapper(_WrappedRowCursor(cur), lastrowid=lastrowid)
+        return _PgCursorWrapper(_WrappedRowCursor(cur), lastrowid=lastrowid, rowcount=pg_rowcount)
 
     def executescript(self, sql_script: str) -> None:
         for stmt in sql_script.split(";"):
@@ -131,6 +132,7 @@ class PgConnectionWrapper:
 class _WrappedRowCursor:
     def __init__(self, cur: Any) -> None:
         self._cur = cur
+        self.rowcount = getattr(cur, "rowcount", 0)
 
     def fetchone(self) -> Any:
         row = self._cur.fetchone()

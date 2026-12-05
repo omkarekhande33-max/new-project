@@ -1290,7 +1290,48 @@ class PlatformIntegrationTests(unittest.TestCase):
         self.assertIn("Ephemeral Cookie Squad", admin_teams_html)
         self.assertIn("cap_del@cookiesctf.local", admin_teams_html)
         self.assertIn("mem_del@cookiesctf.local", admin_teams_html)
-        self.assertIn(f"deleteTeamAdmin({ephem_team_id}", admin_teams_html)
+        self.assertIn(
+            f'data-team-id="{ephem_team_id}" data-team-name="Ephemeral Cookie Squad" onclick="deleteTeamAdmin(this)"',
+            admin_teams_html,
+        )
+
+        # Toggle finalist status on & off (Remove Finalist) cleanly
+        r_mark_fin = admin_ok.post(
+            f"/api/v1/admin/teams/{ephem_team_id}/finalist",
+            headers={"X-CSRF-Token": ok_csrf},
+            json={"qualified": True, "reason": "Verify mark finalist works"},
+        )
+        self.assertEqual(r_mark_fin.status_code, 200, r_mark_fin.text)
+        self.assertTrue(r_mark_fin.json()["qualified_for_final"])
+        r_rem_fin = admin_ok.post(
+            f"/api/v1/admin/teams/{ephem_team_id}/finalist",
+            headers={"X-CSRF-Token": ok_csrf},
+            json={"qualified": False, "reason": "Verify remove finalist works"},
+        )
+        self.assertEqual(r_rem_fin.status_code, 200, r_rem_fin.text)
+        self.assertFalse(r_rem_fin.json()["qualified_for_final"])
+
+        # PgConnectionWrapper preserves cursor.rowcount on UPDATE/DELETE (prevents false 404 on PostgreSQL)
+        from app.db import PgConnectionWrapper
+
+        class _FakePgCursor:
+            rowcount = 1
+
+            def fetchone(self):
+                return None
+
+            def fetchall(self):
+                return []
+
+        class _FakePgRawConn:
+            def execute(self, _sql, _params=()):
+                return _FakePgCursor()
+
+        pg_res = PgConnectionWrapper(_FakePgRawConn()).execute(
+            "UPDATE teams SET qualified_for_final = ? WHERE id = ?",
+            (False, ephem_team_id),
+        )
+        self.assertEqual(pg_res.rowcount, 1)
 
         # Captain sees Delete Team on /team & /dashboard; non-captain member does NOT and gets 403 on DELETE
         self.assertIn("CookiesCTF.deleteMyTeam(", cap_sess.get("/team").text)

@@ -457,18 +457,28 @@
     }
   });
 
-  async function deleteMyTeam(teamId, teamName, noticeId, redirectUrl) {
-    const label = teamName ? `"${teamName}"` : `#${teamId}`;
+  async function deleteMyTeam(target, teamName, noticeId, redirectUrl) {
+    let teamId = target;
+    let resolvedName = teamName;
+    let resolvedNoticeId = noticeId;
+    let resolvedRedirect = redirectUrl;
+    if (target && typeof target === "object" && target.dataset) {
+      teamId = Number(target.dataset.teamId);
+      resolvedName = target.dataset.teamName || "";
+      resolvedNoticeId = target.dataset.noticeId || null;
+      resolvedRedirect = target.dataset.redirectUrl || "";
+    }
+    const label = resolvedName ? `"${resolvedName}"` : `#${teamId}`;
     if (!confirm(`Delete team ${label}? All team solves, scores, and invites will be permanently removed.`)) return;
     try {
       await apiFetch(`/api/v1/teams/${teamId}`, { method: "DELETE" });
-      if (redirectUrl) {
-        window.location.href = redirectUrl;
+      if (resolvedRedirect) {
+        window.location.href = resolvedRedirect;
       } else {
         window.location.reload();
       }
     } catch (err) {
-      if (noticeId) showNotice(noticeId, "error", err.message);
+      if (resolvedNoticeId) showNotice(resolvedNoticeId, "error", err.message);
       else showLiveToast(err.message);
     }
   }

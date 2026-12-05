@@ -48,7 +48,7 @@
       <div style="display:flex; align-items:center; gap:0.75rem;">
         <div class="stat-value">{{ team.score }} pts</div>
         {% if auth.team_role == 'captain' %}
-        <button type="button" class="btn btn-danger btn-sm" onclick='CookiesCTF.deleteMyTeam({{ team.id }}, {{ team.name|tojson }}, "team-notice", "/team")'>Delete Team</button>
+        <button type="button" class="btn btn-danger btn-sm" data-team-id="{{ team.id }}" data-team-name="{{ team.name }}" data-notice-id="team-notice" data-redirect-url="/team" onclick="CookiesCTF.deleteMyTeam(this)">Delete Team</button>
         {% endif %}
       </div>
     </div>

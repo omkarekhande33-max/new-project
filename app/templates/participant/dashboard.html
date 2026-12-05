@@ -107,7 +107,7 @@
     <div class="flex-between mb-1">
       <h2 class="card-title" style="margin-bottom:0;">Team Roster &amp; Announcements</h2>
       {% if team and auth.team_role == 'captain' and auth.status == 'active' %}
-      <button type="button" class="btn btn-danger btn-sm" onclick='CookiesCTF.deleteMyTeam({{ team.id }}, {{ team.name|tojson }}, null, "/dashboard")'>Delete Team</button>
+      <button type="button" class="btn btn-danger btn-sm" data-team-id="{{ team.id }}" data-team-name="{{ team.name }}" data-redirect-url="/dashboard" onclick="CookiesCTF.deleteMyTeam(this)">Delete Team</button>
       {% endif %}
     </div>
     {% if team_members %}
