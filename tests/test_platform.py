@@ -955,6 +955,9 @@ class PlatformIntegrationTests(unittest.TestCase):
         self.assertIn('id="ch-hint-3-cost"', admin_ch_html)
         self.assertNotIn('id="ch-flag-mode"', admin_ch_html)
         self.assertNotIn("Provision Flags", admin_ch_html)
+        self.assertIn("Total Challenges:", admin_ch_html)
+        self.assertNotIn("/ 45", admin_ch_html)
+        self.assertNotIn("Targets:", admin_ch_html)
         r_pub_ch = admin_ok.post(
             "/api/v1/admin/challenges",
             headers={"X-CSRF-Token": ok_csrf},

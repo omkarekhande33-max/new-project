@@ -10,13 +10,13 @@
 
 <div class="card mb-2">
   <div class="flex-between">
-    <h2 class="card-title" style="margin:0;">Blueprint Category Coverage ({{ total_challenges }} / 45 Challenges)</h2>
-    <span class="muted" style="font-size:0.84rem;">Targets: Web 9, Crypto 7, Forensics 7, RE 6, Pwn 5, Network 3, OSINT 2, Misc 4, Stego 2</span>
+    <h2 class="card-title" style="margin:0;">Challenge Category Summary</h2>
+    <span class="badge badge-purple" style="font-size:0.86rem;">Total Challenges: {{ total_challenges }}</span>
   </div>
   <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.75rem;">
     {% for item in category_coverage %}
-      <span class="badge {% if item.current >= item.target %}badge-sage{% else %}badge-cocoa{% endif %}">
-        {{ item.category }}: {{ item.current }} / {{ item.target }}
+      <span class="badge {% if item.count > 0 %}badge-sage{% else %}badge-cocoa{% endif %}">
+        {{ item.category }}: {{ item.count }}
       </span>
     {% endfor %}
   </div>

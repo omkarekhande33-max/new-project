@@ -400,17 +400,17 @@ def admin_waves_page(request: Request, auth: AuthContext | None = Depends(get_op
     return templates.TemplateResponse(request, "admin/waves.html", ctx)
 
 
-BLUEPRINT_CATEGORY_TARGETS = {
-    "Web": 9,
-    "Cryptography": 7,
-    "Forensics": 7,
-    "Reverse Engineering": 6,
-    "Pwn": 5,
-    "Network": 3,
-    "OSINT": 2,
-    "Miscellaneous": 4,
-    "Steganography": 2,
-}
+CHALLENGE_CATEGORIES = (
+    "Web",
+    "Cryptography",
+    "Forensics",
+    "Reverse Engineering",
+    "Pwn",
+    "Network",
+    "OSINT",
+    "Miscellaneous",
+    "Steganography",
+)
 
 
 @router.get("/admin/challenges", response_class=HTMLResponse)
@@ -429,14 +429,15 @@ def admin_challenges_page(request: Request, auth: AuthContext | None = Depends(g
             ORDER BY w.sequence ASC, c.sort_order ASC, c.id ASC
             """
         ).fetchall()
-    counts_by_cat: dict[str, int] = {k: 0 for k in BLUEPRINT_CATEGORY_TARGETS}
+    counts_by_cat: dict[str, int] = {k: 0 for k in CHALLENGE_CATEGORIES}
     for ch in challenges:
-        cat = ch["category"]
-        if cat in counts_by_cat and ch["status"] != "archived":
-            counts_by_cat[cat] += 1
+        if ch["status"] == "archived":
+            continue
+        cat = str(ch["category"])
+        counts_by_cat[cat] = counts_by_cat.get(cat, 0) + 1
     category_coverage = [
-        {"category": cat, "current": counts_by_cat[cat], "target": tgt}
-        for cat, tgt in BLUEPRINT_CATEGORY_TARGETS.items()
+        {"category": cat, "count": count}
+        for cat, count in counts_by_cat.items()
     ]
     ctx = _base_ctx(request, admin, "admin")
     ctx.update(
