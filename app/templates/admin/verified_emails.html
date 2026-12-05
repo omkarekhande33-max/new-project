@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block title %}Enter Verified Mail — COOKIES CTF{% endblock %}
+{% block content %}
+{% include "admin/_nav.html" %}
+<div id="verified-notice" class="alert" style="display:none;"></div>
+
+<div class="grid grid-2">
+  <div class="card">
+    <h2 class="card-title">Enter Verified Mail</h2>
+    <p class="muted mb-2">
+      Register a participant account using their verified email and password. Only organizer-registered participant emails and passwords can sign in to the platform.
+    </p>
+    <form id="register-verified-form">
+      <div class="form-group">
+        <label class="form-label" for="vp-email">Verified Email Address</label>
+        <input class="form-control" id="vp-email" type="email" required placeholder="participant@college.edu.in">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="vp-password">Password</label>
+        <div style="display:flex; gap:0.5rem; align-items:center;">
+          <input class="form-control" id="vp-password" type="password" minlength="6" required placeholder="Minimum 6 characters">
+          <button type="button" class="btn btn-outline btn-sm" id="vp-toggle-pw" onclick="toggleVerifiedPw()">Show</button>
+        </div>
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="vp-display-name">Display Name (Optional)</label>
+        <input class="form-control" id="vp-display-name" maxlength="64" placeholder="Auto-generated from email if left blank">
+      </div>
+      <div class="form-group">
+        <label class="form-label" for="vp-username">Username (Optional)</label>
+        <input class="form-control" id="vp-username" pattern="[a-zA-Z0-9_-]{3,32}" placeholder="Auto-generated from email if left blank">
+      </div>
+      <button type="submit" id="vp-submit-btn" class="btn btn-primary" style="width:100%;">Register Participant</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <div class="flex-between mb-1">
+      <h2 class="card-title" style="margin-bottom:0;">Verified Participants ({{ participants|length }})</h2>
+      <form method="get" action="/admin/verified-emails" style="display:flex; gap:0.4rem; align-items:center;">
+        <input class="form-control" name="q" value="{{ search_query }}" placeholder="Search email..." style="width:190px;">
+        <button type="submit" class="btn btn-outline btn-sm">Search</button>
+        {% if search_query %}<a href="/admin/verified-emails" class="btn btn-outline btn-sm">Clear</a>{% endif %}
+      </form>
+    </div>
+
+    {% if participants %}
+    <div class="table-wrap mt-1">
+      <table>
+        <thead>
+          <tr><th>Participant</th><th>Email</th><th>Team</th><th>Status</th><th>Actions</th></tr>
+        </thead>
+        <tbody>
+          {% for p in participants %}
+          <tr>
+            <td><strong>{{ p.display_name }}</strong><br><span class="mono muted">@{{ p.username }}</span></td>
+            <td class="mono">{{ p.email }}</td>
+            <td>{{ p.team_name or "—" }}</td>
+            <td>
+              <span class="badge {% if p.status == 'active' %}badge-sage{% else %}badge-crimson{% endif %}">{{ p.status|upper }}</span>
+            </td>
+            <td>
+              <div style="display:flex; gap:0.35rem; flex-wrap:wrap;">
+                <button type="button"
+                        class="btn btn-outline btn-sm"
+                        data-user-id="{{ p.id }}"
+                        data-user-email="{{ p.email }}"
+                        onclick="updateParticipantPassword(this)">Reset Password</button>
+                <button type="button"
+                        class="btn btn-danger btn-sm"
+                        data-user-id="{{ p.id }}"
+                        data-user-email="{{ p.email }}"
+                        onclick="removeVerifiedParticipant(this)">Remove</button>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="muted mt-1">No verified participant accounts registered yet.</p>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function toggleVerifiedPw() {
+  const pw = document.getElementById("vp-password");
+  const btn = document.getElementById("vp-toggle-pw");
+  if (!pw || !btn) return;
+  const showing = pw.type === "text";
+  pw.type = showing ? "password" : "text";
+  btn.textContent = showing ? "Show" : "Hide";
+}
+
+document.getElementById("register-verified-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const submitBtn = document.getElementById("vp-submit-btn");
+  const email = document.getElementById("vp-email").value.trim();
+  const password = document.getElementById("vp-password").value;
+  const displayName = document.getElementById("vp-display-name").value.trim();
+  const username = document.getElementById("vp-username").value.trim();
+
+  const body = { email, password };
+  if (displayName) body.display_name = displayName;
+  if (username) body.username = username;
+
+  submitBtn.disabled = true;
+  submitBtn.textContent = "Registering...";
+  try {
+    const res = await CookiesCTF.apiFetch("/api/v1/admin/verified-emails", {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    CookiesCTF.showNotice("verified-notice", "success", res.message || "Participant registered.");
+    setTimeout(() => window.location.reload(), 650);
+  } catch (err) {
+    CookiesCTF.showNotice("verified-notice", "error", err.message);
+    submitBtn.disabled = false;
+    submitBtn.textContent = "Register Participant";
+  }
+});
+
+async function updateParticipantPassword(btn) {
+  const userId = Number(btn.dataset.userId);
+  const email = btn.dataset.userEmail || `#${userId}`;
+  const newPassword = prompt(`Enter new password (min 6 chars) for ${email}:`, "");
+  if (newPassword === null) return;
+  if (newPassword.length < 6) {
+    CookiesCTF.showNotice("verified-notice", "error", "Password must be at least 6 characters.");
+    return;
+  }
+  try {
+    const res = await CookiesCTF.apiFetch(`/api/v1/admin/verified-emails/${userId}/password`, {
+      method: "POST",
+      body: JSON.stringify({ password: newPassword, reason: "Updated via Enter Verified Mail" }),
+    });
+    CookiesCTF.showNotice("verified-notice", "success", res.message || "Password updated.");
+  } catch (err) {
+    CookiesCTF.showNotice("verified-notice", "error", err.message);
+  }
+}
+
+async function removeVerifiedParticipant(btn) {
+  const userId = Number(btn.dataset.userId);
+  const email = btn.dataset.userEmail || `#${userId}`;
+  if (!confirm(`Remove participant "${email}"? They will no longer be able to log in.`)) return;
+  try {
+    const res = await CookiesCTF.apiFetch(
+      `/api/v1/admin/verified-emails/${userId}?reason=${encodeURIComponent("Removed from Enter Verified Mail")}`,
+      { method: "DELETE" }
+    );
+    CookiesCTF.showNotice("verified-notice", "success", res.message || "Participant removed.");
+    setTimeout(() => window.location.reload(), 550);
+  } catch (err) {
+    CookiesCTF.showNotice("verified-notice", "error", err.message);
+  }
+}
+</script>
+{% endblock %}

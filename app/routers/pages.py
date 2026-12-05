@@ -16,6 +16,7 @@ from app.routers.challenges import get_challenge_detail, list_challenges
 from app.routers.devices import list_my_devices
 from app.routers.support import purge_expired_support_messages
 from app.routers.teams import get_my_team
+from app.services.participant_service import list_verified_participants
 from app.services.scoring_service import get_leaderboard
 from app.services.team_service import list_teams_with_details
 from app.services.wave_engine import get_event_waves
@@ -104,7 +105,7 @@ def login_page(request: Request, auth: AuthContext | None = Depends(get_optional
 def register_page(request: Request, auth: AuthContext | None = Depends(get_optional_auth)):
     if auth:
         return RedirectResponse(url="/admin" if auth.roles else "/dashboard", status_code=303)
-    return templates.TemplateResponse(request, "auth/register.html", _base_ctx(request, auth, "register"))
+    return RedirectResponse(url="/login", status_code=303)
 
 
 @router.get("/forgot-password", response_class=HTMLResponse)
@@ -586,3 +587,23 @@ def admin_support_page(request: Request, auth: AuthContext | None = Depends(get_
     ctx = _base_ctx(request, admin, "admin")
     ctx.update({"admin_tab": "support", "support_messages": msgs})
     return templates.TemplateResponse(request, "admin/support.html", ctx)
+
+
+@router.get("/admin/verified-emails", response_class=HTMLResponse)
+def admin_verified_emails_page(
+    request: Request,
+    q: str = "",
+    auth: AuthContext | None = Depends(get_optional_auth),
+):
+    admin = _require_admin_page(auth, "event_manager", "security_admin")
+    with db_session() as conn:
+        participants = list_verified_participants(conn, q)
+    ctx = _base_ctx(request, admin, "admin")
+    ctx.update(
+        {
+            "admin_tab": "verified_emails",
+            "participants": participants,
+            "search_query": q,
+        }
+    )
+    return templates.TemplateResponse(request, "admin/verified_emails.html", ctx)

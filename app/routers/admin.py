@@ -32,13 +32,21 @@ from app.schemas import (
     AdminSupportReplyRequest,
     AdminTeamCaptainTransferRequest,
     AdminTeamFinalistToggleRequest,
+    AdminVerifiedParticipantCreateRequest,
+    AdminVerifiedParticipantPasswordRequest,
     AdminWaveCreateRequest,
     AdminWaveUpdateRequest,
 )
-from app.security import compute_flag_digest, generate_opaque_token, hash_token
+from app.security import compute_flag_digest, generate_opaque_token, hash_password, hash_token
 from app.routers.support import purge_expired_support_messages
 from app.services.flag_service import allocate_flags_for_all_teams, allocate_team_flag
 from app.services.live_sync import publish_live_update
+from app.services.participant_service import (
+    ParticipantError,
+    list_verified_participants,
+    register_verified_participant,
+    remove_verified_participant,
+)
 from app.services.scoring_service import apply_score_adjustment, get_leaderboard, normalize_challenge_hints
 from app.services.team_service import delete_team_record, list_teams_with_details
 
@@ -1234,3 +1242,93 @@ def admin_reply_support_message(
         target_user_id=int(row["user_id"]),
     )
     return {"message": "Reply sent to participant.", "status": payload.status, "replied_at": now_iso}
+
+
+@router.get("/verified-emails")
+def admin_list_verified_emails(
+    q: str = "",
+    ctx: AuthContext = Depends(require_admin_roles("event_manager", "security_admin")),
+) -> dict[str, object]:
+    with db_session() as conn:
+        participants = list_verified_participants(conn, q)
+    return {"participants": participants}
+
+
+@router.post("/verified-emails", status_code=status.HTTP_201_CREATED)
+def admin_register_verified_email(
+    payload: AdminVerifiedParticipantCreateRequest,
+    _csrf: AuthContext = Depends(verify_csrf),
+    ctx: AuthContext = Depends(require_admin_roles("event_manager", "security_admin")),
+) -> dict[str, object]:
+    try:
+        with db_session(immediate=True) as conn:
+            created = register_verified_participant(
+                conn,
+                email=payload.email,
+                password=payload.password,
+                actor_id=ctx.user_id,
+                username=payload.username,
+                display_name=payload.display_name,
+            )
+    except ParticipantError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    publish_live_update("teams", message=f"Verified participant registered: {created['email']}")
+    return {
+        "user_id": created["id"],
+        "email": created["email"],
+        "username": created["username"],
+        "display_name": created["display_name"],
+        "message": f"Participant '{created['email']}' registered successfully.",
+    }
+
+
+@router.post("/verified-emails/{user_id}/password")
+def admin_update_verified_participant_password(
+    user_id: int,
+    payload: AdminVerifiedParticipantPasswordRequest,
+    _csrf: AuthContext = Depends(verify_csrf),
+    ctx: AuthContext = Depends(require_admin_roles("event_manager", "security_admin")),
+) -> dict[str, object]:
+    pw_hash = hash_password(payload.password)
+    with db_session(immediate=True) as conn:
+        user = conn.execute("SELECT id, email FROM users WHERE id = ?", (user_id,)).fetchone()
+        if user is None:
+            raise HTTPException(status_code=404, detail="Participant not found.")
+        has_admin = conn.execute("SELECT 1 FROM admin_roles WHERE user_id = ?", (user_id,)).fetchone()
+        if has_admin is not None:
+            raise HTTPException(status_code=400, detail="Cannot change an organizer password from this endpoint.")
+        conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (pw_hash, user_id))
+        record_audit_log(
+            conn,
+            actor_id=ctx.user_id,
+            action="verified_participant_password_updated",
+            target_type="user",
+            target_id=user_id,
+            reason=payload.reason,
+            metadata={"email": user["email"]},
+        )
+    return {"message": f"Password updated for '{user['email']}'.", "user_id": user_id}
+
+
+@router.delete("/verified-emails/{user_id}")
+def admin_remove_verified_email(
+    user_id: int,
+    reason: str = "Removed by organizer",
+    _csrf: AuthContext = Depends(verify_csrf),
+    ctx: AuthContext = Depends(require_admin_roles("event_manager", "security_admin")),
+) -> dict[str, object]:
+    clean_reason = reason.strip() if len(reason.strip()) >= 3 else "Removed by organizer"
+    try:
+        with db_session(immediate=True) as conn:
+            removed = remove_verified_participant(
+                conn,
+                user_id=user_id,
+                actor_id=ctx.user_id,
+                reason=clean_reason,
+            )
+    except ParticipantError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    publish_live_update("teams", message=f"Participant removed: {removed['email']}")
+    return {"message": f"Participant '{removed['email']}' removed.", "user_id": user_id}

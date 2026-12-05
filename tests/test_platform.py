@@ -273,11 +273,18 @@ class PlatformIntegrationTests(unittest.TestCase):
 
     def test_01_public_pages_and_security_headers(self) -> None:
         s = ASGISession()
-        for path in ("/", "/overview", "/login", "/register", "/leaderboard", "/announcements", "/health", "/static/img/cookies-logo.png", "/static/img/cookie-hacker.png", "/static/css/welcome.css"):
+        for path in ("/", "/overview", "/login", "/leaderboard", "/announcements", "/health", "/static/img/cookies-logo.png", "/static/img/cookie-hacker.png", "/static/css/welcome.css"):
             r = s.get(path)
             self.assertEqual(r.status_code, 200, f"{path} failed: {r.status_code} {r.text}")
             self.assertEqual(r.headers.get("x-content-type-options"), "nosniff")
             self.assertEqual(r.headers.get("x-frame-options"), "DENY")
+        r_reg_page = s.get("/register")
+        self.assertEqual(r_reg_page.status_code, 303)
+        self.assertEqual(r_reg_page.headers.get("location"), "/login")
+        login_r = s.get("/login")
+        self.assertNotIn('href="/register"', login_r.text)
+        self.assertNotIn("Register here", login_r.text)
+        self.assertNotIn('href="/register"', s.get("/overview").text)
         home_r = s.get("/")
         self.assertIn("fonts.googleapis.com", home_r.headers.get("content-security-policy", ""))
         self.assertIn("Chakra+Petch", home_r.text)
@@ -337,15 +344,42 @@ class PlatformIntegrationTests(unittest.TestCase):
 
     def test_04_registration_team_invite_single_use_and_rbac(self) -> None:
         anon = ASGISession()
+        # Self-registration is disabled: public /api/v1/auth/register rejects with 403
+        r_self_reg = anon.post(
+            "/api/v1/auth/register",
+            json={
+                "email": "unverified@cookiesctf.local",
+                "username": "unverified_user",
+                "display_name": "Unverified",
+                "password": "StrongPassword#2026",
+                "accept_rules": True,
+            },
+        )
+        self.assertEqual(r_self_reg.status_code, 403)
+        # Unregistered email cannot log in as a participant
+        self.assertEqual(
+            anon.post(
+                "/api/v1/auth/login",
+                json={"email": "unverified@cookiesctf.local", "password": "StrongPassword#2026"},
+            ).status_code,
+            401,
+        )
+
+        # Admin opens Enter Verified Mail page and registers Bob & Carol
+        admin_reg, admin_reg_csrf = self._login_session("admin@cookiesctf.local", "CookiesAdmin#2026!")
+        r_vm_page = admin_reg.get("/admin/verified-emails")
+        self.assertEqual(r_vm_page.status_code, 200)
+        self.assertIn("Enter Verified Mail", r_vm_page.text)
+
         for uname, email in [("bob_sec", "bob@cookiesctf.local"), ("carol_sec", "carol@cookiesctf.local")]:
-            r = anon.post(
-                "/api/v1/auth/register",
+            r = admin_reg.post(
+                "/api/v1/admin/verified-emails",
+                headers={"X-CSRF-Token": admin_reg_csrf},
                 json={
                     "email": email,
                     "username": uname,
                     "display_name": uname.title(),
                     "password": "StrongPassword#2026",
-                    "accept_rules": True,
                 },
             )
             self.assertEqual(r.status_code, 201, r.text)
@@ -353,9 +387,18 @@ class PlatformIntegrationTests(unittest.TestCase):
         bob_sess, bob_csrf = self._login_session("bob@cookiesctf.local", "StrongPassword#2026")
         carol_sess, carol_csrf = self._login_session("carol@cookiesctf.local", "StrongPassword#2026")
 
-        # Participant blocked from admin routes
+        # Participant blocked from admin routes (including Enter Verified Mail)
         r_adm = bob_sess.get("/api/v1/admin/overview")
         self.assertEqual(r_adm.status_code, 403)
+        self.assertEqual(bob_sess.get("/admin/verified-emails").status_code, 403)
+        self.assertEqual(
+            bob_sess.post(
+                "/api/v1/admin/verified-emails",
+                headers={"X-CSRF-Token": bob_csrf},
+                json={"email": "rogue@cookiesctf.local", "password": "Password123!"},
+            ).status_code,
+            403,
+        )
 
         # Bob creates team
         r_team = bob_sess.post(
@@ -1236,29 +1279,19 @@ class PlatformIntegrationTests(unittest.TestCase):
         self.assertIn(str(score_after_solve), alice_sess_ok.get("/dashboard").text)
 
         # Unified team slot in /admin/teams + Super Admin Delete Team + Captain-only Delete Team
-        self.assertEqual(
-            admin_ok.patch(
-                "/api/v1/admin/events/1",
-                headers={"X-CSRF-Token": ok_csrf},
-                json={"registration_open": True, "reason": "Reopen registration for team deletion test"},
-            ).status_code,
-            200,
-        )
-        for u_email, u_name, u_disp, u_pw in (
-            ("cap_del@cookiesctf.local", "cap_del", "Captain Del", "CaptainPass#2026!"),
-            ("mem_del@cookiesctf.local", "mem_del", "Member Del", "MemberPass#2026!"),
+        # Admin registers cap_del & mem_del via Enter Verified Mail using only email + password
+        verified_ids: dict[str, int] = {}
+        for u_email, u_pw in (
+            ("cap_del@cookiesctf.local", "CaptainPass#2026!"),
+            ("mem_del@cookiesctf.local", "MemberPass#2026!"),
         ):
-            r_reg = ASGISession().post(
-                "/api/v1/auth/register",
-                json={
-                    "email": u_email,
-                    "username": u_name,
-                    "display_name": u_disp,
-                    "password": u_pw,
-                    "accept_rules": True,
-                },
+            r_reg = admin_ok.post(
+                "/api/v1/admin/verified-emails",
+                headers={"X-CSRF-Token": ok_csrf},
+                json={"email": u_email, "password": u_pw},
             )
             self.assertEqual(r_reg.status_code, 201, r_reg.text)
+            verified_ids[u_email] = int(r_reg.json()["user_id"])
 
         cap_sess, cap_csrf = self._login_session("cap_del@cookiesctf.local", "CaptainPass#2026!")
         mem_sess, mem_csrf = self._login_session("mem_del@cookiesctf.local", "MemberPass#2026!")
@@ -1368,6 +1401,31 @@ class PlatformIntegrationTests(unittest.TestCase):
         )
         self.assertEqual(r_adm_del.status_code, 200, r_adm_del.text)
         self.assertNotIn("AdminTarget Squad", admin_ok.get("/admin/teams").text)
+
+        # Enter Verified Mail: update participant password, verify login works, remove participant, verify login blocked
+        mem_uid = verified_ids["mem_del@cookiesctf.local"]
+        r_vp_pw = admin_ok.post(
+            f"/api/v1/admin/verified-emails/{mem_uid}/password",
+            headers={"X-CSRF-Token": ok_csrf},
+            json={"password": "UpdatedPass#2026!", "reason": "Verified email password reset test"},
+        )
+        self.assertEqual(r_vp_pw.status_code, 200, r_vp_pw.text)
+        self._login_session("mem_del@cookiesctf.local", "UpdatedPass#2026!")
+
+        r_vp_del = admin_ok.delete(
+            f"/api/v1/admin/verified-emails/{mem_uid}",
+            headers={"X-CSRF-Token": ok_csrf},
+            query={"reason": "Remove test verified participant"},
+        )
+        self.assertEqual(r_vp_del.status_code, 200, r_vp_del.text)
+        self.assertNotIn("mem_del@cookiesctf.local", admin_ok.get("/admin/verified-emails").text)
+        self.assertEqual(
+            ASGISession().post(
+                "/api/v1/auth/login",
+                json={"email": "mem_del@cookiesctf.local", "password": "UpdatedPass#2026!"},
+            ).status_code,
+            401,
+        )
 
 
 if __name__ == "__main__":

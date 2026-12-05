@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from app.audit import record_audit_log, record_security_event
 from app.config import settings
-from app.db import db_session, inserted_id, parse_iso, utc_now, utc_now_iso
+from app.db import db_session, parse_iso, utc_now, utc_now_iso
 from app.dependencies import (
     AuthContext,
     SESSION_COOKIE_NAME,
@@ -43,77 +43,12 @@ def _client_key(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
 
-@router.post("/register", status_code=status.HTTP_201_CREATED)
+@router.post("/register", status_code=status.HTTP_403_FORBIDDEN)
 def register(payload: RegisterRequest, request: Request) -> dict[str, object]:
-    if not payload.accept_rules:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="You must accept the event rules and privacy notice.",
-        )
-
-    allowed, retry_after = rate_limiter.check_and_record(
-        f"register:{_client_key(request)}", max_requests=10, window_seconds=300
+    raise HTTPException(
+        status_code=status.HTTP_403_FORBIDDEN,
+        detail="Self-registration is disabled. Only organizer-registered verified emails can access the platform.",
     )
-    if not allowed:
-        with db_session() as conn:
-            record_security_event(
-                conn,
-                event_type="register_rate_limited",
-                severity="medium",
-                metadata={"retry_after": retry_after},
-            )
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="Too many registration attempts. Please try again later.",
-        )
-
-    now_iso = utc_now_iso()
-    pw_hash = hash_password(payload.password)
-
-    with db_session(immediate=True) as conn:
-        event_row = conn.execute(
-            "SELECT id, registration_open FROM events ORDER BY id DESC LIMIT 1"
-        ).fetchone()
-        if event_row and not event_row["registration_open"]:
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Registration is currently closed.",
-            )
-
-        dup = conn.execute(
-            "SELECT id FROM users WHERE LOWER(email) = LOWER(?) OR LOWER(username) = LOWER(?)",
-            (payload.email, payload.username),
-        ).fetchone()
-        if dup:
-            # Generic failure message to prevent account enumeration.
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Registration could not be completed with the provided details.",
-            )
-
-        cur = conn.execute(
-            """
-            INSERT INTO users (email, username, display_name, password_hash, status, mfa_enabled, created_at)
-            VALUES (?, ?, ?, ?, 'active', FALSE, ?)
-            """,
-            (payload.email, payload.username, payload.display_name, pw_hash, now_iso),
-        )
-        user_id = inserted_id(cur)
-        record_audit_log(
-            conn,
-            actor_id=user_id,
-            action="user_registered",
-            target_type="user",
-            target_id=user_id,
-            reason="Self registration",
-        )
-
-    return {
-        "user_id": user_id,
-        "username": payload.username,
-        "display_name": payload.display_name,
-        "message": "Account registered. Please log in.",
-    }
 
 
 @router.post("/login")

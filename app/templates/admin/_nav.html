@@ -21,6 +21,7 @@
   <a href="/admin/devices" class="admin-tab {% if admin_tab == 'devices' %}active{% endif %}">Devices &amp; Sessions</a>
   <a href="/admin/audit" class="admin-tab {% if admin_tab == 'audit' %}active{% endif %}">Audit Logs &amp; Health</a>
   <a href="/admin/support" class="admin-tab {% if admin_tab == 'support' %}active{% endif %}">Support Desk</a>
+  <a href="/admin/verified-emails" class="admin-tab {% if admin_tab == 'verified_emails' %}active{% endif %}">Enter Verified Mail</a>
 </div>
 
 {% if auth.mfa_enabled and not auth.mfa_verified %}

@@ -6,6 +6,7 @@ All incoming request models set extra='forbid' to reject unexpected fields
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -251,3 +252,43 @@ class SupportMessageCreateRequest(StrictModel):
 class AdminSupportReplyRequest(StrictModel):
     reply: str = Field(min_length=2, max_length=2000)
     status: Literal["replied", "closed"] = "replied"
+
+
+class AdminVerifiedParticipantCreateRequest(StrictModel):
+    email: str = Field(min_length=5, max_length=254)
+    password: str = Field(min_length=6, max_length=128)
+    display_name: str | None = Field(default=None, max_length=64)
+    username: str | None = Field(default=None, max_length=32)
+
+    @field_validator("email")
+    @classmethod
+    def validate_verified_email(cls, v: str) -> str:
+        lower = v.lower()
+        if "@" not in lower or "." not in lower.split("@", 1)[1]:
+            raise ValueError("Invalid email address format.")
+        return lower
+
+    @field_validator("display_name")
+    @classmethod
+    def normalize_display_name(cls, v: str | None) -> str | None:
+        if v is None or not v.strip():
+            return None
+        cleaned = v.strip()
+        if len(cleaned) < 2:
+            raise ValueError("Display name must be at least 2 characters.")
+        return cleaned
+
+    @field_validator("username")
+    @classmethod
+    def normalize_username(cls, v: str | None) -> str | None:
+        if v is None or not v.strip():
+            return None
+        cleaned = v.strip()
+        if not re.fullmatch(r"[a-zA-Z0-9_-]{3,32}", cleaned):
+            raise ValueError("Username must be 3-32 characters (letters, numbers, underscores, hyphens).")
+        return cleaned
+
+
+class AdminVerifiedParticipantPasswordRequest(StrictModel):
+    password: str = Field(min_length=6, max_length=128)
+    reason: str = Field(default="Password updated by organizer", min_length=3, max_length=300)
